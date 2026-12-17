@@ -1,5 +1,5 @@
 {
-  "name": "your-vendor/laravel-audio-captcha",
+  "name": "ayanjitshome/laravel-audio-captcha",
   "description": "Zero-third-party-library text and audio CAPTCHA widget for Laravel with configurable voice and widget settings.",
   "type": "library",
   "keywords": [
@@ -12,13 +12,13 @@
   "license": "MIT",
   "authors": [
     {
-      "name": "Your Name",
-      "email": "you@example.com"
+      "name": "Ayanjit Shome",
+      "email": "ayanjitshome@outlook.com"
     }
   ],
   "autoload": {
     "psr-4": {
-      "YourVendor\\AudioCaptcha\\": "src/"
+      "ayanjitshome\\AudioCaptcha\\": "src/"
     }
   },
   "require": {
@@ -32,10 +32,16 @@
   "extra": {
     "laravel": {
       "providers": [
-        "YourVendor\\AudioCaptcha\\CustomCaptchaServiceProvider"
+        "ayanjitshome\\AudioCaptcha\\CustomCaptchaServiceProvider"
       ]
     }
   },
+  "repositories": [
+    {
+        "type": "vcs",
+        "url": "https://github.com/ayanjitshome/laravel-audio-captcha.git"
+    }
+  ],
   "config": {
     "sort-packages": true
   },
