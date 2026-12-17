@@ -89,7 +89,7 @@ class CaptchaService
             return [
                 'ok' => false,
                 'code' => 400,
-                'error' => 'Incorrect code. Try again or listen to the audio.',
+                'error' => 'Incorrect code. Try again.',
                 'attemptsRemaining' => $remaining,
             ];
         }

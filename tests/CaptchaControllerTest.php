@@ -61,6 +61,21 @@ class CaptchaControllerTest extends TestCase
         $response->assertJsonMissingValidationErrors(['answer']);
     }
 
+    public function testFormattedAnswerWithSeparatorsNormalizesAndPassesValidation()
+    {
+        // 13 raw characters including a hyphen separator; normalizing
+        // (trim + strip whitespace/hyphens + uppercase) yields 12
+        // characters, which clears the bounded max of 13 and reaches the
+        // service (unknown challengeId -> 400), not a validation error.
+        $response = $this->postJson(route('custom-captcha.verify'), [
+            'challengeId' => 'some-challenge-id',
+            'answer' => 'ABC-DEFGHIJKL',
+        ]);
+
+        $response->assertStatus(400);
+        $response->assertJsonMissingValidationErrors(['answer']);
+    }
+
     public function testMissingAnswerReturns422()
     {
         $response = $this->postJson(route('custom-captcha.verify'), [

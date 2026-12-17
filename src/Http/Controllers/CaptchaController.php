@@ -5,6 +5,7 @@ namespace ayanjitshome\AudioCaptcha\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Validator;
 use ayanjitshome\AudioCaptcha\Services\CaptchaService;
 
 class CaptchaController extends Controller
@@ -18,14 +19,24 @@ class CaptchaController extends Controller
 
     public function verify(Request $request): JsonResponse
     {
+        // Accept a generously sized raw answer so formatted input (spaces,
+        // hyphens) isn't rejected before normalization, then bound the
+        // normalized value against the actual configured code length.
         $validated = $request->validate([
             'challengeId' => ['required', 'string', 'max:100'],
-            'answer' => ['required', 'string', 'max:'.$this->maxAnswerLength()],
+            'answer' => ['required', 'string', 'max:32'],
         ]);
+
+        $normalizedAnswer = strtoupper(preg_replace('/[\s\-]+/', '', trim($validated['answer'])));
+
+        Validator::make(
+            ['answer' => $normalizedAnswer],
+            ['answer' => ['max:'.$this->maxAnswerLength()]]
+        )->validate();
 
         $result = $this->captcha->verifyChallenge(
             $validated['challengeId'],
-            $validated['answer']
+            $normalizedAnswer
         );
 
         $status = $result['code'];

@@ -121,8 +121,7 @@ class CustomCaptchaElement extends HTMLElement {
 
   render() {
     const isDark = (this.getAttribute('theme') || 'light') === 'dark';
-    const voiceEnabled = this.boolAttr('voice-enabled', true);
-    const showAudio = voiceEnabled && this.boolAttr('show-audio', true);
+    const showAudio = false;
     const showRefresh = this.boolAttr('show-refresh', true);
     const showVerify = this.boolAttr('show-verify', true);
     const labelText = this.getAttribute('label') || 'Type the code shown or spoken';
