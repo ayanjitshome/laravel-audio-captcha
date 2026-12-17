@@ -1,10 +1,10 @@
 <?php
 
-namespace YourVendor\AudioCaptcha\Rules;
+namespace ayanjitshome\AudioCaptcha\Rules;
 
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
-use YourVendor\AudioCaptcha\Services\CaptchaService;
+use ayanjitshome\AudioCaptcha\Services\CaptchaService;
 
 class ValidCaptchaToken implements ValidationRule
 {

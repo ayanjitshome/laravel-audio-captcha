@@ -1,11 +1,11 @@
 <?php
 
-namespace YourVendor\AudioCaptcha\Http\Controllers;
+namespace ayanjitshome\AudioCaptcha\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use YourVendor\AudioCaptcha\Services\CaptchaService;
+use ayanjitshome\AudioCaptcha\Services\CaptchaService;
 
 class CaptchaController extends Controller
 {

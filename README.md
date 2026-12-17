@@ -47,12 +47,12 @@ All voice, audio, visual, and challenge options can be configured via `.env` or 
 </script>
 ```
 
-Validate on the server using `YourVendor\AudioCaptcha\Rules\ValidCaptchaToken`:
+Validate on the server using `ayanjitshome\AudioCaptcha\Rules\ValidCaptchaToken`:
 
 ```php
 use Illuminate\Http\Request;
-use YourVendor\AudioCaptcha\Rules\ValidCaptchaToken;
-use YourVendor\AudioCaptcha\Services\CaptchaService;
+use ayanjitshome\AudioCaptcha\Rules\ValidCaptchaToken;
+use ayanjitshome\AudioCaptcha\Services\CaptchaService;
 
 Route::post('/contact', function (Request $request, CaptchaService $captcha) {
     $request->validate([

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use YourVendor\AudioCaptcha\Http\Controllers\CaptchaController;
+use ayanjitshome\AudioCaptcha\Http\Controllers\CaptchaController;
 
 Route::prefix('custom-captcha')
     ->name('custom-captcha.')

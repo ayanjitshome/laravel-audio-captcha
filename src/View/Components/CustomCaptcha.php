@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\AudioCaptcha\View\Components;
+namespace ayanjitshome\AudioCaptcha\View\Components;
 
 use Illuminate\Contracts\View\View;
 use Illuminate\View\Component;

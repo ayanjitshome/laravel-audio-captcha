@@ -197,7 +197,10 @@ class CustomCaptchaElement extends HTMLElement {
       this.setStatus('Audio playback is disabled.', 'err');
       return;
     }
-    if (!this.code) return;
+    if (!this.code) {
+      this.setStatus('Audio is not available on this challenge flow.', 'err');
+      return;
+    }
     if (!('speechSynthesis' in window)) {
       this.setStatus('Speech synthesis is not supported in this browser.', 'err');
       return;
@@ -234,7 +237,7 @@ class CustomCaptchaElement extends HTMLElement {
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       const data = await res.json();
       this.challengeId = data.challengeId;
-      this.code = data.code;
+      this.code = '';
       this.currentSvg = data.svg;
       this.svgBox.innerHTML = data.svg;
       this.inputEl.value = '';

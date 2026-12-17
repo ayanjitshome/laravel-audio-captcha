@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\AudioCaptcha\Services;
+namespace ayanjitshome\AudioCaptcha\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -17,6 +17,7 @@ class CaptchaService
         $expiresAt = now()->addSeconds($ttlSeconds);
 
         $payload = [
+            'code' => $code,
             'digest' => $this->hashAnswer($challengeId, $code),
             'attempts' => 0,
             'max_attempts' => (int) config('custom-captcha.max_attempts', 4),
@@ -28,7 +29,6 @@ class CaptchaService
         return [
             'challengeId' => $challengeId,
             'svg' => $this->renderSvg($code),
-            'code' => $code,
             'expiresInSeconds' => $ttlSeconds,
         ];
     }
