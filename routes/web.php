@@ -1,0 +1,12 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use YourVendor\AudioCaptcha\Http\Controllers\CaptchaController;
+
+Route::prefix('custom-captcha')
+    ->name('custom-captcha.')
+    ->middleware('throttle:30,1')
+    ->group(function () {
+        Route::get('/challenge', [CaptchaController::class, 'show'])->name('challenge');
+        Route::post('/verify', [CaptchaController::class, 'verify'])->name('verify');
+    });
