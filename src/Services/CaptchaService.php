@@ -2,6 +2,7 @@
 
 namespace ayanjitshome\AudioCaptcha\Services;
 
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -34,6 +35,24 @@ class CaptchaService
     }
 
     public function verifyChallenge(string $challengeId, string $answer): array
+    {
+        $lock = Cache::lock($this->verifyLockKey($challengeId), 10);
+
+        try {
+            return $lock->block(5, function () use ($challengeId, $answer) {
+                return $this->verifyChallengeLocked($challengeId, $answer);
+            });
+        } catch (LockTimeoutException $e) {
+            return [
+                'ok' => false,
+                'code' => 429,
+                'error' => 'Please try again.',
+                'attemptsRemaining' => 0,
+            ];
+        }
+    }
+
+    private function verifyChallengeLocked(string $challengeId, string $answer): array
     {
         $cacheKey = $this->challengeKey($challengeId);
         $record = Cache::get($cacheKey);
@@ -222,5 +241,10 @@ class CaptchaService
     private function tokenKey(string $nonce): string
     {
         return "custom_captcha:token:{$nonce}";
+    }
+
+    private function verifyLockKey(string $challengeId): string
+    {
+        return "custom_captcha:verify_lock:{$challengeId}";
     }
 }
