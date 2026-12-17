@@ -5,9 +5,35 @@ namespace ayanjitshome\AudioCaptcha\Services;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
+use RuntimeException;
 
 class CaptchaService
 {
+    public function challengeAudio(string $challengeId): ?string
+    {
+        $record = Cache::get($this->challengeKey($challengeId));
+        if (! $record || now()->timestamp >= ($record['expires_at'] ?? 0) || ! isset($record['code'])) {
+            return null;
+        }
+
+        $process = new Process([
+            (string) config('custom-captcha.voice.binary', 'espeak-ng'),
+            '--stdout',
+            '-v',
+            (string) config('custom-captcha.voice.lang', 'en-GB'),
+            '--stdin',
+        ], timeout: 10);
+        $process->setInput(implode(', ', str_split($record['code'])));
+        $process->run();
+
+        if (! $process->isSuccessful() || ! str_starts_with($process->getOutput(), 'RIFF')) {
+            throw new RuntimeException('eSpeak NG could not generate CAPTCHA audio.');
+        }
+
+        return $process->getOutput();
+    }
+
     public function createChallenge(?int $length = null, ?int $ttlSeconds = null): array
     {
         $length ??= $this->boundedCodeLength((int) config('custom-captcha.code_length', 6));

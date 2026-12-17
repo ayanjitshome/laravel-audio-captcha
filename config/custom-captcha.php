@@ -27,6 +27,7 @@ return [
     | char_separator: Separator between characters when spoken (e.g., ', ')
     */
     'voice' => [
+        'binary' => env('CUSTOM_CAPTCHA_ESPEAK_BINARY', 'espeak-ng'),
         'enabled' => filter_var(env('CUSTOM_CAPTCHA_VOICE_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'voice_gender' => env('CUSTOM_CAPTCHA_VOICE_GENDER', 'female'),
         'preferred_voice' => env('CUSTOM_CAPTCHA_PREFERRED_VOICE', ''),

@@ -135,6 +135,33 @@ class CaptchaControllerTest extends TestCase
         $this->assertArrayNotHasKey('code', $json);
     }
 
+    public function testAudioChallengeIsWavAndExpiresAfterVerification()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $record = \Illuminate\Support\Facades\Cache::get('custom_captcha:challenge:'.$challenge['challengeId']);
+
+        $response = $this->get('/custom-captcha/audio?challengeId='.$challenge['challengeId']);
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'audio/wav');
+        $this->assertStringStartsWith('RIFF', $response->getContent());
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+
+        $this->assertTrue($service->verifyChallenge($challenge['challengeId'], $record['code'])['ok']);
+        $this->getJson('/custom-captcha/audio?challengeId='.$challenge['challengeId'])->assertNotFound();
+    }
+
+    public function testAudioReportsMissingSpeechEngine()
+    {
+        $this->app['config']->set('custom-captcha.voice.binary', '/nonexistent/espeak-ng');
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+
+        $response = $this->getJson('/custom-captcha/audio?challengeId='.$challenge['challengeId']);
+        $response->assertStatus(503);
+        $response->assertJsonPath('error', 'Audio verification is unavailable. Please contact the site administrator.');
+    }
+
     public function testRenderSvgEscapesHtmlSensitiveCharacters()
     {
         // Invoke the private renderSvg() method directly via reflection with

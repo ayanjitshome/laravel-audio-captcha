@@ -20,5 +20,6 @@
       'placeholder' => $placeholder,
       'challenge-url' => $challengeUrl,
       'verify-url' => $verifyUrl,
+      'audio-url' => $audioUrl,
   ]) }}
 ></custom-captcha>

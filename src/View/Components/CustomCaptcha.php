@@ -24,6 +24,7 @@ class CustomCaptcha extends Component
         public ?string $placeholder = null,
         public ?string $challengeUrl = null,
         public ?string $verifyUrl = null,
+        public ?string $audioUrl = null,
     ) {
         $voice = config('custom-captcha.voice', []);
         $widget = config('custom-captcha.widget', []);
@@ -46,6 +47,7 @@ class CustomCaptcha extends Component
 
         $this->challengeUrl ??= route('custom-captcha.challenge');
         $this->verifyUrl ??= route('custom-captcha.verify');
+        $this->audioUrl ??= route('custom-captcha.audio');
     }
 
     public function render(): View

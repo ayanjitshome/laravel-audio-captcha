@@ -7,13 +7,14 @@ The package provides:
 - A `<x-custom-captcha />` Blade component.
 - A `<custom-captcha>` Web Component with light and dark themes.
 - Server-generated SVG challenges.
+- Server-generated audio challenges using eSpeak NG.
 - Cache-backed challenge attempts and expiry.
 - HMAC-signed, one-time verification tokens.
 - Configurable code length, character set, SVG size, attempt limit, and TTLs.
 - A Laravel validation rule for protecting form submissions.
 - Package routes protected by Laravel's `web` middleware and a 30-request-per-minute throttle.
 
-The current JavaScript implementation does not expose an audio control or send the challenge answer to the browser. Voice-related component options remain in the package API for compatibility, but audio playback is not currently available.
+The Listen control plays server-generated speech without sending the answer as a separate text field. The SVG still contains readable answer characters and is easily parsed by scripts; do not rely on this CAPTCHA as a security boundary.
 
 ## Requirements
 
@@ -21,6 +22,7 @@ The current JavaScript implementation does not expose an audio control or send t
 - Laravel 11, 12, or 13.
 - A Laravel Cache store.
 - A configured `APP_KEY`.
+- eSpeak NG available to the PHP process.
 
 The package uses Laravel Cache for challenge state and verification tokens. For distributed or multi-server deployments, use a shared cache store such as Redis or database cache rather than the `array` or local file cache.
 
@@ -57,6 +59,35 @@ Publish all package assets, if needed:
 ```bash
 php artisan vendor:publish --provider="ayanjitshome\AudioCaptcha\CustomCaptchaServiceProvider"
 ```
+
+### Installing eSpeak NG on Debian
+
+The PHP process must be able to execute eSpeak NG. If it is unavailable,
+the audio endpoint returns an error and the widget displays a message.
+
+On Debian or Ubuntu, install and verify it on the application server:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y espeak-ng
+espeak-ng --version
+```
+
+For a Docker-based application using a Debian-based PHP image, add this to
+the application Dockerfile:
+
+```dockerfile
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends espeak-ng \
+    && rm -rf /var/lib/apt/lists/*
+```
+
+Rebuild and restart the application image, then run `espeak-ng --version`
+inside the PHP container. The Dockerfile instructions above do not apply to
+Alpine-based images, which use a different package manager.
+If the executable is not on the PHP process's `PATH`, set
+`CUSTOM_CAPTCHA_ESPEAK_BINARY` to its absolute path. Republish the JavaScript
+asset after upgrading the package.
 
 ## Basic Usage
 
@@ -144,9 +175,10 @@ The package exposes these routes:
 | Method | Route | Name |
 | --- | --- | --- |
 | `GET` | `/custom-captcha/challenge` | `custom-captcha.challenge` |
+| `GET` | `/custom-captcha/audio?challengeId=...` | `custom-captcha.audio` |
 | `POST` | `/custom-captcha/verify` | `custom-captcha.verify` |
 
-Both routes use Laravel's `web` middleware and a `30 requests per minute` throttle.
+All routes use Laravel's `web` middleware and a `30 requests per minute` throttle.
 
 The challenge response contains:
 
@@ -154,7 +186,8 @@ The challenge response contains:
 - `svg`
 - `expiresInSeconds`
 
-The generated code is stored in Laravel Cache and is not returned in the challenge JSON response.
+The generated code is stored in Laravel Cache. Although the response has no
+separate `code` field, the SVG exposes its characters as text.
 
 Verification accepts:
 
@@ -190,16 +223,16 @@ Spaces and hyphens are removed before the answer is compared, and comparison is 
 />
 ```
 
-Component values fall back to `config/custom-captcha.php`. The current JavaScript always disables the audio control, regardless of `show-audio` or `voice-enabled`.
+Component values fall back to `config/custom-captcha.php`. Audio is enabled when both `show-audio` and `voice-enabled` are true. Speech is generated on the server using the configured voice language; the remaining browser voice options are retained for compatibility and do not affect eSpeak NG.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `theme` | `light` or `dark` | `light` | Widget theme. |
 | `show-refresh` | boolean | `true` | Whether to show the refresh button. |
 | `show-verify` | boolean | `true` | Whether to show the verify button. |
-| `show-audio` | boolean | `true` | Saved compatibility option; the current UI does not render audio. |
-| `voice-enabled` | boolean | `true` | Saved compatibility option. |
-| `lang` | string | `en-GB` | Preferred voice language in the compatibility API. |
+| `show-audio` | boolean | `true` | Whether to show the audio button. |
+| `voice-enabled` | boolean | `true` | Whether to enable the audio button. |
+| `lang` | string | `en-GB` | Compatibility option; server speech uses the configured language. |
 | `voice-gender` | `female`, `male`, or `auto` | `female` | Preferred voice gender in the compatibility API. |
 | `preferred-voice` | string | empty | Preferred exact or partial voice name. |
 | `rate` | float | `0.85` | Compatibility voice rate. |
@@ -210,6 +243,7 @@ Component values fall back to `config/custom-captcha.php`. The current JavaScrip
 | `placeholder` | string | `Enter code` | Input placeholder. |
 | `challenge-url` | string | named challenge route | URL used to load challenges. |
 | `verify-url` | string | named verify route | URL used to verify answers. |
+| `audio-url` | string | named audio route | URL used to load audio. |
 
 ## Configuration
 
@@ -225,16 +259,17 @@ Publish `config/custom-captcha.php`, then configure values directly or with envi
 | `CUSTOM_CAPTCHA_WIDGET_THEME` | `light` | `light` or `dark`. |
 | `CUSTOM_CAPTCHA_SHOW_REFRESH` | `true` | Show the refresh button. |
 | `CUSTOM_CAPTCHA_SHOW_VERIFY` | `true` | Show the verify button. |
-| `CUSTOM_CAPTCHA_SHOW_AUDIO` | `true` | Compatibility setting; audio is currently disabled. |
+| `CUSTOM_CAPTCHA_SHOW_AUDIO` | `true` | Show the audio button. |
 | `CUSTOM_CAPTCHA_PLACEHOLDER` | `Enter code` | Input placeholder. |
 | `CUSTOM_CAPTCHA_LABEL` | `Type the code shown or spoken` | Input label. |
 | `CUSTOM_CAPTCHA_SVG_WIDTH` | `220` | SVG width. Bounds: 120-600. |
 | `CUSTOM_CAPTCHA_SVG_HEIGHT` | `64` | SVG height. Bounds: 40-180. |
 | `CUSTOM_CAPTCHA_NOISE_LINES` | `2` | SVG noise line count. Bounds: 0-8. |
-| `CUSTOM_CAPTCHA_VOICE_ENABLED` | `true` | Compatibility setting. |
+| `CUSTOM_CAPTCHA_VOICE_ENABLED` | `true` | Enable the audio button. |
+| `CUSTOM_CAPTCHA_ESPEAK_BINARY` | `espeak-ng` | eSpeak NG executable path or command. |
 | `CUSTOM_CAPTCHA_VOICE_GENDER` | `female` | Compatibility gender preference. |
 | `CUSTOM_CAPTCHA_PREFERRED_VOICE` | empty | Compatibility preferred voice name. |
-| `CUSTOM_CAPTCHA_VOICE_LANG` | `en-GB` | Compatibility language. |
+| `CUSTOM_CAPTCHA_VOICE_LANG` | `en-GB` | Server-side eSpeak NG voice language. |
 | `CUSTOM_CAPTCHA_VOICE_RATE` | `0.85` | Compatibility voice rate. |
 | `CUSTOM_CAPTCHA_VOICE_PITCH` | `1.15` | Compatibility voice pitch. |
 | `CUSTOM_CAPTCHA_VOICE_VOLUME` | `1.0` | Compatibility voice volume. |
@@ -264,10 +299,11 @@ To mount the widget against reverse-proxy routes or alternate endpoints, pass cu
 <x-custom-captcha
     challenge-url="/forms/captcha/challenge"
     verify-url="/forms/captcha/verify"
+    audio-url="/forms/captcha/audio"
 />
 ```
 
-Custom endpoints must implement the same challenge and verification contract and return `verificationToken` after success.
+Custom endpoints must implement the same challenge, audio and verification contract and return `verificationToken` after success.
 
 ## Cache and Key Requirements
 
@@ -284,7 +320,8 @@ Per-challenge and per-token Cache locks are used to serialize verification and c
 
 ## Security Notes
 
-- The challenge answer is never returned by the challenge JSON endpoint.
+- The challenge JSON does not contain a separate answer field, but its SVG exposes the answer in text elements.
+- Audio is machine-readable and does not by itself prevent automated solving.
 - Challenge and token operations are serialized with Cache locks.
 - Verification tokens are HMAC-signed and consumed once.
 - Challenge attempts expire and are limited.

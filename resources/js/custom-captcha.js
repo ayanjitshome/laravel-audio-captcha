@@ -16,24 +16,18 @@ class CustomCaptchaElement extends HTMLElement {
     'placeholder',
     'challenge-url',
     'verify-url',
+    'audio-url',
   ];
 
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
     this.challengeId = null;
-    this.code = '';
     this.currentSvg = '';
     this.verificationToken = '';
   }
 
   connectedCallback() {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.addEventListener?.('voiceschanged', () => {
-        window.speechSynthesis.getVoices();
-      });
-    }
     this.render();
     this.loadChallenge();
   }
@@ -53,75 +47,13 @@ class CustomCaptchaElement extends HTMLElement {
     return !['false', '0', 'off', 'no'].includes(val);
   }
 
-  numAttr(name, fallback) {
-    const raw = parseFloat(this.getAttribute(name));
-    return Number.isFinite(raw) ? raw : fallback;
-  }
-
   get token() {
     return this.verificationToken;
   }
 
-  pickVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
-    if (!voices.length) return null;
-
-    const gender = (this.getAttribute('voice-gender') || 'female').toLowerCase();
-    const preferredName = (this.getAttribute('preferred-voice') || '').trim().toLowerCase();
-    const lang = (this.getAttribute('lang') || navigator.language || 'en-GB').toLowerCase();
-    const langPrefix = lang.split('-')[0];
-
-    const femaleHints = [
-      'female', 'woman', 'girl',
-      'samantha', 'victoria', 'karen', 'moira', 'fiona', 'tessa', 'serena',
-      'kate', 'susan', 'zoe', 'ava', 'allison', 'nina', 'hazel', 'aria',
-      'jenny', 'michelle', 'sonia', 'libby', 'google uk english female',
-    ];
-    const maleHints = [
-      'male', 'man', 'boy',
-      'daniel', 'alex', 'fred', 'oliver', 'arthur', 'thomas', 'george',
-      'ryan', 'guy', 'christopher', 'google uk english male',
-    ];
-
-    let pool = voices;
-    if (gender === 'female') {
-      const nonMale = voices.filter((v) => !/\bmale\b/i.test(v.name));
-      if (nonMale.length) pool = nonMale;
-    } else if (gender === 'male') {
-      const nonFemale = voices.filter((v) => !/\bfemale\b/i.test(v.name));
-      if (nonFemale.length) pool = nonFemale;
-    }
-
-    const score = (v) => {
-      const n = (v.name || '').toLowerCase();
-      const uri = (v.voiceURI || '').toLowerCase();
-      const vLang = (v.lang || '').toLowerCase();
-      let s = 0;
-
-      if (preferredName && (n.includes(preferredName) || uri.includes(preferredName))) {
-        s += 100;
-      }
-      if (vLang === lang) s += 20;
-      else if (vLang.startsWith(langPrefix)) s += 10;
-
-      if (gender === 'female' && femaleHints.some((h) => n.includes(h) || uri.includes(h))) {
-        s += 30;
-      } else if (gender === 'male' && maleHints.some((h) => n.includes(h) || uri.includes(h))) {
-        s += 30;
-      }
-
-      if (v.localService) s += 3;
-      if (v.default) s += 1;
-      return s;
-    };
-
-    return [...pool].sort((a, b) => score(b) - score(a))[0] || null;
-  }
-
   render() {
     const isDark = (this.getAttribute('theme') || 'light') === 'dark';
-    const showAudio = false;
+    const showAudio = this.boolAttr('show-audio', true) && this.boolAttr('voice-enabled', true);
     const showRefresh = this.boolAttr('show-refresh', true);
     const showVerify = this.boolAttr('show-verify', true);
     const labelText = this.getAttribute('label') || 'Type the code shown or spoken';
@@ -191,40 +123,34 @@ class CustomCaptchaElement extends HTMLElement {
     this.statusEl.className = `status ${state}`.trim();
   }
 
-  speakCode() {
-    if (!this.boolAttr('voice-enabled', true)) {
-      this.setStatus('Audio playback is disabled.', 'err');
-      return;
-    }
-    if (!this.code) {
-      this.setStatus('Audio is not available on this challenge flow.', 'err');
-      return;
-    }
-    if (!('speechSynthesis' in window)) {
-      this.setStatus('Speech synthesis is not supported in this browser.', 'err');
+  async speakCode() {
+    if (!this.challengeId) {
+      this.setStatus('Please load a verification challenge first.', 'err');
       return;
     }
 
-    window.speechSynthesis.getVoices();
-    window.speechSynthesis.cancel();
+    try {
+      const url = new URL(this.getAttribute('audio-url') || '/custom-captcha/audio', window.location.href);
+      url.searchParams.set('challengeId', this.challengeId);
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Audio verification is unavailable.');
+      }
 
-    const separator = this.getAttribute('separator') ?? ', ';
-    const utterance = new SpeechSynthesisUtterance(this.code.split('').join(separator));
-    const voice = this.pickVoice();
-
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      utterance.lang = this.getAttribute('lang') || navigator.language || 'en-GB';
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const audio = new Audio(objectUrl);
+      audio.addEventListener('ended', () => URL.revokeObjectURL(objectUrl), { once: true });
+      try {
+        await audio.play();
+      } catch (error) {
+        URL.revokeObjectURL(objectUrl);
+        throw error;
+      }
+      this.setStatus('Playing audio code...');
+    } catch (error) {
+      this.setStatus(error instanceof Error ? error.message : 'Audio verification is unavailable.', 'err');
     }
-
-    utterance.rate = this.numAttr('rate', 0.85);
-    utterance.pitch = this.numAttr('pitch', 1.15);
-    utterance.volume = this.numAttr('volume', 1.0);
-
-    window.speechSynthesis.speak(utterance);
-    this.setStatus(voice ? `Playing audio (${voice.name})...` : 'Playing audio code...');
   }
 
   async loadChallenge() {
@@ -236,7 +162,6 @@ class CustomCaptchaElement extends HTMLElement {
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       const data = await res.json();
       this.challengeId = data.challengeId;
-      this.code = '';
       this.currentSvg = data.svg;
       this.svgBox.innerHTML = data.svg;
       this.inputEl.value = '';
