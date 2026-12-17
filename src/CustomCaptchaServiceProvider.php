@@ -4,7 +4,7 @@ namespace ayanjitshome\AudioCaptcha;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
-use Services\CaptchaService;
+use ayanjitshome\AudioCaptcha\Services\CaptchaService;
 use ayanjitshome\AudioCaptcha\View\Components\CustomCaptcha;
 
 class CustomCaptchaServiceProvider extends ServiceProvider
