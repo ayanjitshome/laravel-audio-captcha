@@ -108,12 +108,8 @@ class CaptchaControllerTest extends TestCase
         $response->assertJsonMissingValidationErrors(['challengeId']);
     }
 
-    public function testChallengeResponseOmitsCodeAndEscapesSvgCharset()
+    public function testChallengeResponseOmitsCode()
     {
-        // Configure a charset containing HTML-sensitive characters to prove
-        // the SVG renderer escapes them rather than emitting raw markup.
-        $this->app['config']->set('custom-captcha.charset', '<>&"\'');
-
         $response = $this->getJson(route('custom-captcha.challenge'));
 
         $response->assertStatus(200);
@@ -122,17 +118,29 @@ class CaptchaControllerTest extends TestCase
 
         $json = $response->json();
         $this->assertArrayNotHasKey('code', $json);
+    }
 
-        $svg = $json['svg'];
+    public function testRenderSvgEscapesHtmlSensitiveCharacters()
+    {
+        // Invoke the private renderSvg() method directly via reflection with
+        // a fixed, deterministic code so every HTML-sensitive character is
+        // guaranteed to be present on every run, rather than relying on a
+        // randomly generated code happening to contain them.
+        $service = new \ayanjitshome\AudioCaptcha\Services\CaptchaService();
+        $method = new \ReflectionMethod($service, 'renderSvg');
+        $method->setAccessible(true);
 
-        // No unescaped script tag, open angle bracket, or raw ampersand from
-        // the charset may appear verbatim inside the SVG text content.
+        $svg = $method->invoke($service, '<>&"');
+
+        // No unescaped script tag or raw ampersand/bracket from the fixed
+        // code may appear verbatim inside the SVG text content.
         $this->assertStringNotContainsString('<script', $svg);
         $this->assertStringNotContainsString('&lt;script', $svg);
 
-        // The HTML-sensitive characters must only appear in escaped form.
+        // Every HTML-sensitive character must only appear in escaped form.
         $this->assertStringContainsString('&lt;', $svg);
         $this->assertStringContainsString('&gt;', $svg);
         $this->assertStringContainsString('&amp;', $svg);
+        $this->assertStringContainsString('&quot;', $svg);
     }
 }
