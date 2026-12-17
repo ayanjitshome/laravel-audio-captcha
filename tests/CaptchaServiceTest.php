@@ -48,6 +48,58 @@ class CaptchaServiceTest extends TestCase
         $this->assertEquals(['challengeId', 'svg', 'expiresInSeconds'], array_keys($challenge));
     }
 
+    public function testChallengeRendersAnswerAsImageInsteadOfReadableSvgText()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $record = Cache::get('custom_captcha:challenge:'.$challenge['challengeId']);
+
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($challenge['svg']));
+        $this->assertSame(0, $dom->getElementsByTagName('text')->length);
+        $this->assertStringNotContainsString($record['code'], $challenge['svg']);
+        $images = $dom->getElementsByTagName('image');
+        $this->assertSame(1, $images->length);
+        $uri = $images->item(0)->getAttribute('href');
+        $this->assertStringStartsWith('data:image/png;base64,', $uri);
+        $png = base64_decode(substr($uri, strlen('data:image/png;base64,')), true);
+        $this->assertNotFalse($png);
+        $this->assertStringNotContainsString($record['code'], $png);
+        $this->assertSame(IMAGETYPE_PNG, getimagesizefromstring($png)[2]);
+        $this->assertTrue($service->verifyChallenge($challenge['challengeId'], $record['code'])['ok']);
+    }
+
+    public function testAllCharactersFitAtMinimumImageSizeAndMaximumCodeLength()
+    {
+        $this->app['config']->set('custom-captcha.charset', 'A');
+        $this->app['config']->set('custom-captcha.code_length', 12);
+        $this->app['config']->set('custom-captcha.widget.svg_width', 120);
+        $this->app['config']->set('custom-captcha.widget.svg_height', 40);
+        $this->app['config']->set('custom-captcha.widget.noise_lines', 0);
+
+        $challenge = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class)->createChallenge();
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($challenge['svg']));
+        $image = $dom->getElementsByTagName('image')->item(0);
+        $this->assertNotNull($image);
+        $png = base64_decode(substr($image->getAttribute('href'), strlen('data:image/png;base64,')), true);
+        $bitmap = imagecreatefromstring($png);
+        $this->assertNotFalse($bitmap);
+
+        for ($cell = 0; $cell < 12; $cell++) {
+            $hasInk = false;
+            for ($x = $cell * 10; $x < ($cell + 1) * 10; $x++) {
+                for ($y = 0; $y < 40; $y++) {
+                    if ((imagecolorat($bitmap, $x, $y) & 0xffffff) !== 0xffffff) {
+                        $hasInk = true;
+                        break 2;
+                    }
+                }
+            }
+            $this->assertTrue($hasInk, "Character $cell is missing.");
+        }
+    }
+
     public function testDoubleConsumptionIsRejected()
     {
         $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
@@ -186,11 +238,13 @@ class CaptchaServiceTest extends TestCase
         $this->app['config']->set('custom-captcha.code_length', 999);
         $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
         $challenge = $captchaService->createChallenge();
-        $this->assertEquals(12, mb_strlen($this->extractSvgText($challenge['svg'])));
+        $record = Cache::get('custom_captcha:challenge:'.$challenge['challengeId']);
+        $this->assertEquals(12, mb_strlen($record['code']));
 
         $this->app['config']->set('custom-captcha.code_length', 0);
         $challenge = $captchaService->createChallenge();
-        $this->assertEquals(4, mb_strlen($this->extractSvgText($challenge['svg'])));
+        $record = Cache::get('custom_captcha:challenge:'.$challenge['challengeId']);
+        $this->assertEquals(4, mb_strlen($record['code']));
     }
 
     public function testChallengeTtlIsClampedToConfiguredBounds()
@@ -257,12 +311,6 @@ class CaptchaServiceTest extends TestCase
         $this->assertNotNull($route);
         $this->assertContains('web', $route->gatherMiddleware());
         $this->assertContains('throttle:30,1', $route->gatherMiddleware());
-    }
-
-    private function extractSvgText(string $svg): string
-    {
-        preg_match_all('/<text[^>]*>(.*?)<\/text>/', $svg, $matches);
-        return implode('', $matches[1]);
     }
 
     private function createKnownChallenge(

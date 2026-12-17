@@ -162,27 +162,17 @@ class CaptchaControllerTest extends TestCase
         $response->assertJsonPath('error', 'Audio verification is unavailable. Please contact the site administrator.');
     }
 
-    public function testRenderSvgEscapesHtmlSensitiveCharacters()
+    public function testRenderSvgKeepsHtmlSensitiveCharactersOutOfMarkup()
     {
-        // Invoke the private renderSvg() method directly via reflection with
-        // a fixed, deterministic code so every HTML-sensitive character is
-        // guaranteed to be present on every run, rather than relying on a
-        // randomly generated code happening to contain them.
         $service = new \ayanjitshome\AudioCaptcha\Services\CaptchaService();
         $method = new \ReflectionMethod($service, 'renderSvg');
         $method->setAccessible(true);
 
         $svg = $method->invoke($service, '<>&"');
-
-        // No unescaped script tag or raw ampersand/bracket from the fixed
-        // code may appear verbatim inside the SVG text content.
-        $this->assertStringNotContainsString('<script', $svg);
-        $this->assertStringNotContainsString('&lt;script', $svg);
-
-        // Every HTML-sensitive character must only appear in escaped form.
-        $this->assertStringContainsString('&lt;', $svg);
-        $this->assertStringContainsString('&gt;', $svg);
-        $this->assertStringContainsString('&amp;', $svg);
-        $this->assertStringContainsString('&quot;', $svg);
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($svg));
+        $this->assertSame(0, $dom->getElementsByTagName('text')->length);
+        $this->assertStringNotContainsString('&lt;', $svg);
+        $this->assertStringNotContainsString('&amp;', $svg);
     }
 }

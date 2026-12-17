@@ -211,48 +211,57 @@ class CaptchaService
         $width = $this->boundedSvgWidth((int) config('custom-captcha.widget.svg_width', 220));
         $height = $this->boundedSvgHeight((int) config('custom-captcha.widget.svg_height', 64));
         $noiseLines = $this->boundedNoiseLines((int) config('custom-captcha.widget.noise_lines', 2));
-        $chars = mb_str_split($code);
-        $count = max(1, count($chars));
-        $stepX = max(24, intdiv(max(60, $width - 24), $count));
-
-        $textElements = '';
-        foreach ($chars as $idx => $ch) {
-            $safeCh = htmlspecialchars($ch, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-            $x = 18 + ($idx * $stepX);
-            $y = (int) round($height * 0.64) + (($idx % 2 === 0) ? -4 : 4);
-            $rotate = (($idx * 17) % 19) - 9;
-
-            $textElements .= sprintf(
-                '<text x="%d" y="%d" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="28" font-weight="700" fill="#111827" transform="rotate(%d %d %d)">%s</text>',
-                $x,
-                $y,
-                $rotate,
-                $x,
-                $y,
-                $safeCh
-            );
+        $image = imagecreatetruecolor($width, $height);
+        $white = imagecolorallocate($image, 255, 255, 255);
+        imagefill($image, 0, 0, $white);
+        $lineColor = imagecolorallocate($image, 180, 185, 195);
+        for ($i = 0; $i < $noiseLines; $i++) {
+            imageline($image, 0, random_int(0, $height - 1), $width - 1, random_int(0, $height - 1), $lineColor);
         }
 
-        $lines = '';
-        for ($i = 0; $i < $noiseLines; $i++) {
-            $y1 = 10 + (($i * 23) % max(12, $height - 16));
-            $y2 = max(10, $height - 10) - (($i * 19) % max(12, $height - 16));
-            $lines .= sprintf(
-                '<line x1="10" y1="%d" x2="%d" y2="%d" stroke="#9ca3af" stroke-width="1.2" opacity="0.5" />',
-                $y1,
-                max(20, $width - 10),
-                $y2
-            );
+        $chars = str_split($code);
+        $count = count($chars);
+        $fontWidth = imagefontwidth(5);
+        $fontHeight = imagefontheight(5);
+        foreach ($chars as $index => $char) {
+            $cellStart = intdiv($index * $width, $count);
+            $cellEnd = intdiv(($index + 1) * $width, $count);
+            $charWidth = max(1, min($fontWidth * 2, $cellEnd - $cellStart - 2));
+            $charHeight = min($fontHeight * 2, $height - 8);
+            $glyph = imagecreatetruecolor($fontWidth, $fontHeight);
+            $background = imagecolorallocate($glyph, 255, 255, 255);
+            imagefill($glyph, 0, 0, $background);
+            imagecolortransparent($glyph, $background);
+            $ink = imagecolorallocate($glyph, random_int(10, 55), random_int(10, 55), random_int(10, 55));
+            imagechar($glyph, 5, 0, 0, $char, $ink);
+            $x = $cellStart + intdiv($cellEnd - $cellStart - $charWidth, 2);
+            $y = random_int(3, $height - $charHeight - 3);
+            imagecopyresampled($image, $glyph, $x, $y, 0, 0, $charWidth, $charHeight, $fontWidth, $fontHeight);
+        }
+
+        ob_start();
+        try {
+            if (! imagepng($image)) {
+                throw new RuntimeException('Unable to render CAPTCHA image.');
+            }
+            $png = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+
+        if ($png === false) {
+            throw new RuntimeException('Unable to read CAPTCHA image.');
         }
 
         return sprintf(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="Verification code image">%s%s</svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="Verification code image"><image width="%d" height="%d" href="data:image/png;base64,%s"/></svg>',
             $width,
             $height,
             $width,
             $height,
-            $lines,
-            $textElements
+            $width,
+            $height,
+            base64_encode($png)
         );
     }
 

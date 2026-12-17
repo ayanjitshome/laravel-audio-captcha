@@ -1,12 +1,12 @@
 # Laravel Audio Captcha
 
-A Laravel package that adds an SVG text CAPTCHA widget to Blade forms.
+A Laravel package that adds a visual and audio CAPTCHA widget to Blade forms.
 
 The package provides:
 
 - A `<x-custom-captcha />` Blade component.
 - A `<custom-captcha>` Web Component with light and dark themes.
-- Server-generated SVG challenges.
+- Server-generated PNG challenges embedded in SVG.
 - Server-generated audio challenges using eSpeak NG.
 - Cache-backed challenge attempts and expiry.
 - HMAC-signed, one-time verification tokens.
@@ -14,11 +14,12 @@ The package provides:
 - A Laravel validation rule for protecting form submissions.
 - Package routes protected by Laravel's `web` middleware and a 30-request-per-minute throttle.
 
-The Listen control plays server-generated speech without sending the answer as a separate text field. The SVG still contains readable answer characters and is easily parsed by scripts; do not rely on this CAPTCHA as a security boundary.
+The Listen control plays server-generated speech without sending the answer as a separate text field. The image and audio can still be solved by automated recognition; do not rely on this CAPTCHA as a security boundary.
 
 ## Requirements
 
 - PHP 8.2 or newer.
+- PHP GD extension with PNG support.
 - Laravel 11, 12, or 13.
 - A Laravel Cache store.
 - A configured `APP_KEY`.
@@ -186,8 +187,9 @@ The challenge response contains:
 - `svg`
 - `expiresInSeconds`
 
-The generated code is stored in Laravel Cache. Although the response has no
-separate `code` field, the SVG exposes its characters as text.
+The generated code is stored in Laravel Cache. The SVG contains a raster image,
+not the answer as text. If your Content Security Policy restricts images, allow
+`data:` in `img-src` for the embedded PNG.
 
 Verification accepts:
 
@@ -320,8 +322,8 @@ Per-challenge and per-token Cache locks are used to serialize verification and c
 
 ## Security Notes
 
-- The challenge JSON does not contain a separate answer field, but its SVG exposes the answer in text elements.
-- Audio is machine-readable and does not by itself prevent automated solving.
+- The challenge JSON does not include the answer as text; its SVG embeds a PNG.
+- The image uses simple bitmap characters, and the audio uses clear, unmodified eSpeak NG speech. OCR and speech recognition may solve either channel; their resistance has not been measured.
 - Challenge and token operations are serialized with Cache locks.
 - Verification tokens are HMAC-signed and consumed once.
 - Challenge attempts expire and are limited.
