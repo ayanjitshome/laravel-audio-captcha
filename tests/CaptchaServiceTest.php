@@ -123,6 +123,64 @@ class CaptchaServiceTest extends TestCase
         }
     }
 
+    public function testVerificationTokenCannotBeReplayed()
+    {
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $token = $captchaService->issueVerificationToken(120);
+
+        $this->assertTrue($captchaService->consumeVerificationToken($token));
+        $this->assertFalse($captchaService->consumeVerificationToken($token));
+    }
+
+    public function testTamperedVerificationTokenIsRejected()
+    {
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $token = $captchaService->issueVerificationToken(120);
+
+        [$body, $sig] = explode('.', $token, 2);
+        $tampered = $body . 'x.' . $sig;
+
+        $this->assertFalse($captchaService->consumeVerificationToken($tampered));
+        // Original token must remain usable since it was never consumed.
+        $this->assertTrue($captchaService->consumeVerificationToken($token));
+    }
+
+    public function testMalformedVerificationTokenIsRejected()
+    {
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+
+        $this->assertFalse($captchaService->consumeVerificationToken(null));
+        $this->assertFalse($captchaService->consumeVerificationToken(''));
+        $this->assertFalse($captchaService->consumeVerificationToken('not-a-token'));
+        $this->assertFalse($captchaService->consumeVerificationToken('abc.def'));
+    }
+
+    public function testExpiredVerificationTokenIsRejected()
+    {
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $token = $captchaService->issueVerificationToken(-5);
+
+        $this->assertFalse($captchaService->consumeVerificationToken($token));
+    }
+
+    public function testVerificationTokenLockTimeoutReturnsFalse()
+    {
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $token = $captchaService->issueVerificationToken(120);
+
+        $json = base64_decode(strtr(explode('.', $token, 2)[0], '-_', '+/'), true);
+        $nonce = json_decode($json, true)['nonce'];
+
+        $lock = Cache::lock("custom_captcha:consume_lock:{$nonce}", 10);
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->assertFalse($captchaService->consumeVerificationToken($token));
+        } finally {
+            $lock->release();
+        }
+    }
+
     private function createKnownChallenge(
         $captchaService,
         string $code,

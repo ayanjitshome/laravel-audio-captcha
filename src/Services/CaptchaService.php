@@ -152,7 +152,16 @@ class CaptchaService
             return false;
         }
 
-        return Cache::pull($this->tokenKey((string) $data['nonce'])) === true;
+        $nonce = (string) $data['nonce'];
+        $lock = Cache::lock($this->consumeLockKey($nonce), 10);
+
+        try {
+            return $lock->block(5, function () use ($nonce) {
+                return Cache::pull($this->tokenKey($nonce)) === true;
+            });
+        } catch (LockTimeoutException $e) {
+            return false;
+        }
     }
 
     private function randomCode(int $length): string
@@ -246,5 +255,10 @@ class CaptchaService
     private function verifyLockKey(string $challengeId): string
     {
         return "custom_captcha:verify_lock:{$challengeId}";
+    }
+
+    private function consumeLockKey(string $nonce): string
+    {
+        return "custom_captcha:consume_lock:{$nonce}";
     }
 }
