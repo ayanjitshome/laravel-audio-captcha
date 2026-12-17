@@ -20,7 +20,7 @@ class CaptchaController extends Controller
     {
         $validated = $request->validate([
             'challengeId' => ['required', 'string', 'max:100'],
-            'answer' => ['required', 'string', 'max:32'],
+            'answer' => ['required', 'string', 'max:'.$this->maxAnswerLength()],
         ]);
 
         $result = $this->captcha->verifyChallenge(
@@ -32,5 +32,18 @@ class CaptchaController extends Controller
         unset($result['code']);
 
         return response()->json($result, $status);
+    }
+
+    /**
+     * Maximum accepted answer length: the bounded (4-12) configured code
+     * length plus one, so a single extra character cannot slip through
+     * validation while still rejecting grossly oversized payloads.
+     */
+    private function maxAnswerLength(): int
+    {
+        $codeLength = (int) config('custom-captcha.code_length', 6);
+        $boundedLength = max(4, min(12, $codeLength));
+
+        return $boundedLength + 1;
     }
 }
