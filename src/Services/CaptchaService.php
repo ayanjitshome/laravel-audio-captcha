@@ -10,8 +10,8 @@ class CaptchaService
 {
     public function createChallenge(?int $length = null, ?int $ttlSeconds = null): array
     {
-        $length ??= (int) config('custom-captcha.code_length', 6);
-        $ttlSeconds ??= (int) config('custom-captcha.ttl_seconds', 300);
+        $length ??= $this->boundedCodeLength((int) config('custom-captcha.code_length', 6));
+        $ttlSeconds ??= $this->boundedTtl((int) config('custom-captcha.ttl_seconds', 300));
 
         $challengeId = (string) Str::uuid();
         $code = $this->randomCode($length);
@@ -21,7 +21,7 @@ class CaptchaService
             'code' => $code,
             'digest' => $this->hashAnswer($challengeId, $code),
             'attempts' => 0,
-            'max_attempts' => (int) config('custom-captcha.max_attempts', 4),
+            'max_attempts' => $this->boundedMaxAttempts((int) config('custom-captcha.max_attempts', 4)),
             'expires_at' => $expiresAt->timestamp,
         ];
 
@@ -96,7 +96,7 @@ class CaptchaService
 
         Cache::forget($cacheKey);
 
-        $tokenTtl = (int) config('custom-captcha.token_ttl_seconds', 120);
+        $tokenTtl = $this->boundedTtl((int) config('custom-captcha.token_ttl_seconds', 120));
         $verificationToken = $this->issueVerificationToken($tokenTtl);
 
         return [
@@ -108,7 +108,7 @@ class CaptchaService
 
     public function issueVerificationToken(?int $ttlSeconds = null): string
     {
-        $ttlSeconds ??= (int) config('custom-captcha.token_ttl_seconds', 120);
+        $ttlSeconds ??= $this->boundedTtl((int) config('custom-captcha.token_ttl_seconds', 120));
         $nonce = Str::random(32);
         $exp = now()->addSeconds($ttlSeconds)->timestamp;
 
@@ -182,9 +182,9 @@ class CaptchaService
 
     private function renderSvg(string $code): string
     {
-        $width = (int) config('custom-captcha.widget.svg_width', 220);
-        $height = (int) config('custom-captcha.widget.svg_height', 64);
-        $noiseLines = (int) config('custom-captcha.widget.noise_lines', 2);
+        $width = $this->boundedSvgWidth((int) config('custom-captcha.widget.svg_width', 220));
+        $height = $this->boundedSvgHeight((int) config('custom-captcha.widget.svg_height', 64));
+        $noiseLines = $this->boundedNoiseLines((int) config('custom-captcha.widget.noise_lines', 2));
         $chars = mb_str_split($code);
         $count = max(1, count($chars));
         $stepX = max(24, intdiv(max(60, $width - 24), $count));
@@ -260,5 +260,40 @@ class CaptchaService
     private function consumeLockKey(string $nonce): string
     {
         return "custom_captcha:consume_lock:{$nonce}";
+    }
+
+    private function clampInt(int $value, int $min, int $max): int
+    {
+        return max($min, min($max, $value));
+    }
+
+    private function boundedCodeLength(int $value): int
+    {
+        return $this->clampInt($value, 4, 12);
+    }
+
+    private function boundedTtl(int $value): int
+    {
+        return $this->clampInt($value, 30, 3600);
+    }
+
+    private function boundedMaxAttempts(int $value): int
+    {
+        return $this->clampInt($value, 1, 10);
+    }
+
+    private function boundedSvgWidth(int $value): int
+    {
+        return $this->clampInt($value, 120, 600);
+    }
+
+    private function boundedSvgHeight(int $value): int
+    {
+        return $this->clampInt($value, 40, 180);
+    }
+
+    private function boundedNoiseLines(int $value): int
+    {
+        return $this->clampInt($value, 0, 8);
     }
 }

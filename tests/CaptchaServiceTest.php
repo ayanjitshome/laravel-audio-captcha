@@ -181,6 +181,90 @@ class CaptchaServiceTest extends TestCase
         }
     }
 
+    public function testCodeLengthIsClampedToConfiguredBounds()
+    {
+        $this->app['config']->set('custom-captcha.code_length', 999);
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $challenge = $captchaService->createChallenge();
+        $this->assertEquals(12, mb_strlen($this->extractSvgText($challenge['svg'])));
+
+        $this->app['config']->set('custom-captcha.code_length', 0);
+        $challenge = $captchaService->createChallenge();
+        $this->assertEquals(4, mb_strlen($this->extractSvgText($challenge['svg'])));
+    }
+
+    public function testChallengeTtlIsClampedToConfiguredBounds()
+    {
+        $this->app['config']->set('custom-captcha.ttl_seconds', 100000);
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $challenge = $captchaService->createChallenge();
+        $this->assertEquals(3600, $challenge['expiresInSeconds']);
+
+        $this->app['config']->set('custom-captcha.ttl_seconds', 1);
+        $challenge = $captchaService->createChallenge();
+        $this->assertEquals(30, $challenge['expiresInSeconds']);
+    }
+
+    public function testMaxAttemptsIsClampedToConfiguredBounds()
+    {
+        $this->app['config']->set('custom-captcha.max_attempts', 999);
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $challenge = $captchaService->createChallenge();
+        $reflection = new \ReflectionClass($captchaService);
+        $challengeKey = $reflection->getMethod('challengeKey');
+        $challengeKey->setAccessible(true);
+        $record = Cache::get($challengeKey->invoke($captchaService, $challenge['challengeId']));
+        $this->assertEquals(10, $record['max_attempts']);
+
+        $this->app['config']->set('custom-captcha.max_attempts', 0);
+        $challenge = $captchaService->createChallenge();
+        $record = Cache::get($challengeKey->invoke($captchaService, $challenge['challengeId']));
+        $this->assertEquals(1, $record['max_attempts']);
+    }
+
+    public function testTokenTtlDefaultIsClampedToConfiguredBounds()
+    {
+        $this->app['config']->set('custom-captcha.token_ttl_seconds', 100000);
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $token = $captchaService->issueVerificationToken();
+
+        $json = base64_decode(strtr(explode('.', $token, 2)[0], '-_', '+/'), true);
+        $exp = json_decode($json, true)['exp'];
+        $this->assertEqualsWithDelta(now()->addSeconds(3600)->timestamp, $exp, 2);
+    }
+
+    public function testSvgDimensionsAreClampedToConfiguredBounds()
+    {
+        $this->app['config']->set('custom-captcha.widget.svg_width', 9999);
+        $this->app['config']->set('custom-captcha.widget.svg_height', 9999);
+        $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
+        $challenge = $captchaService->createChallenge();
+        $this->assertStringContainsString('width="600"', $challenge['svg']);
+        $this->assertStringContainsString('height="180"', $challenge['svg']);
+
+        $this->app['config']->set('custom-captcha.widget.svg_width', 1);
+        $this->app['config']->set('custom-captcha.widget.svg_height', 1);
+        $challenge = $captchaService->createChallenge();
+        $this->assertStringContainsString('width="120"', $challenge['svg']);
+        $this->assertStringContainsString('height="40"', $challenge['svg']);
+    }
+
+    public function testRoutesUseWebAndThrottleMiddleware()
+    {
+        $routes = \Illuminate\Support\Facades\Route::getRoutes();
+        $route = $routes->getByName('custom-captcha.challenge');
+
+        $this->assertNotNull($route);
+        $this->assertContains('web', $route->gatherMiddleware());
+        $this->assertContains('throttle:30,1', $route->gatherMiddleware());
+    }
+
+    private function extractSvgText(string $svg): string
+    {
+        preg_match_all('/<text[^>]*>(.*?)<\/text>/', $svg, $matches);
+        return implode('', $matches[1]);
+    }
+
     private function createKnownChallenge(
         $captchaService,
         string $code,
