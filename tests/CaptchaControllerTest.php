@@ -163,4 +163,70 @@ class CaptchaControllerTest extends TestCase
         $response->assertStatus(503);
         $response->assertJsonPath('error', 'Audio verification is unavailable. Please contact the site administrator.');
     }
+
+    public function testAudioUsesConfiguredGenderForRegionalLanguages()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $url = '/custom-captcha/audio?challengeId='.$challenge['challengeId'];
+        $this->app['config']->set('custom-captcha.voice.preferred_voice', '');
+
+        foreach (['en-GB', 'en-US', 'fr-FR'] as $language) {
+            $this->app['config']->set('custom-captcha.voice.lang', $language);
+            $this->app['config']->set('custom-captcha.voice.voice_gender', 'female');
+            $female = $this->get($url);
+            $female->assertOk();
+            $this->app['config']->set('custom-captcha.voice.voice_gender', 'male');
+            $male = $this->get($url);
+            $male->assertOk();
+            $this->assertNotSame($female->getContent(), $male->getContent(), "Gender did not change $language audio.");
+        }
+    }
+
+    public function testPreferredVoiceOverridesGender()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $url = '/custom-captcha/audio?challengeId='.$challenge['challengeId'];
+        $this->app['config']->set('custom-captcha.voice.lang', 'en-GB');
+        $this->app['config']->set('custom-captcha.voice.voice_gender', 'male');
+        $this->app['config']->set('custom-captcha.voice.preferred_voice', '');
+        $male = $this->get($url);
+        $male->assertOk();
+
+        $this->app['config']->set('custom-captcha.voice.preferred_voice', 'female3');
+        $preferred = $this->get($url);
+        $preferred->assertOk();
+        $this->assertNotSame($male->getContent(), $preferred->getContent());
+    }
+
+    public function testAudioSupportsAutomaticVoiceSelection()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $this->app['config']->set('custom-captcha.voice.voice_gender', 'auto');
+        $this->app['config']->set('custom-captcha.voice.preferred_voice', '');
+
+        $response = $this->get('/custom-captcha/audio?challengeId='.$challenge['challengeId']);
+        $response->assertOk();
+        $this->assertStringStartsWith('RIFF', $response->getContent());
+    }
+
+    public function testInvalidVoiceSettingsReturnAudioError()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $url = '/custom-captcha/audio?challengeId='.$challenge['challengeId'];
+
+        $this->app['config']->set('custom-captcha.voice.voice_gender', 'invalid');
+        $this->getJson($url)->assertStatus(503);
+
+        $this->app['config']->set('custom-captcha.voice.voice_gender', 'female');
+        $this->app['config']->set('custom-captcha.voice.preferred_voice', 'nonexistent-voice');
+        $this->getJson($url)->assertStatus(503);
+
+        $this->app['config']->set('custom-captcha.voice.preferred_voice', '');
+        $this->app['config']->set('custom-captcha.voice.lang', 'nonexistent-language');
+        $this->getJson($url)->assertStatus(503);
+    }
 }

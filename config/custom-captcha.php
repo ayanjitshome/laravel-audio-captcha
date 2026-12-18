@@ -19,12 +19,9 @@ return [
     | Audio & Voice Settings
     |--------------------------------------------------------------------------
     | voice_gender: 'female' | 'male' | 'auto'
-    | preferred_voice: Optional exact or partial voice name (e.g., 'Samantha', 'Aria')
-    | lang: BCP-47 language/locale tag (e.g., 'en-GB', 'en-US')
-    | rate: Speaking speed (~0.5 to 1.5)
-    | pitch: Pitch multiplier (~0.6 to 1.6)
-    | volume: Volume from 0.0 to 1.0
-    | char_separator: Separator between characters when spoken (e.g., ', ')
+    | preferred_voice: Optional eSpeak NG variant name or file ID (e.g., 'female3', 'f3')
+    | lang: eSpeak NG language/locale tag (e.g., 'en-GB', 'en-US')
+    | rate, pitch, volume, char_separator: Compatibility options, not used by eSpeak NG
     */
     'voice' => [
         'binary' => env('CUSTOM_CAPTCHA_ESPEAK_BINARY', 'espeak-ng'),

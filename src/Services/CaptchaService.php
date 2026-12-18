@@ -17,11 +17,12 @@ class CaptchaService
             return null;
         }
 
+        $binary = (string) config('custom-captcha.voice.binary', 'espeak-ng');
         $process = new Process([
-            (string) config('custom-captcha.voice.binary', 'espeak-ng'),
+            $binary,
             '--stdout',
             '-v',
-            (string) config('custom-captcha.voice.lang', 'en-GB'),
+            $this->speechVoice($binary),
             '--stdin',
         ], timeout: 10);
         $process->setInput(implode(', ', str_split($record['code'])));
@@ -32,6 +33,61 @@ class CaptchaService
         }
 
         return $process->getOutput();
+    }
+
+    private function speechVoice(string $binary): string
+    {
+        $language = trim((string) config('custom-captcha.voice.lang', 'en-GB'));
+        if ($language === '') {
+            throw new RuntimeException('An eSpeak NG voice language is required.');
+        }
+
+        $gender = strtolower(trim((string) config('custom-captcha.voice.voice_gender', 'female')));
+        $variant = match ($gender) {
+            'female' => 'f3',
+            'male' => 'm3',
+            'auto' => '',
+            default => throw new RuntimeException('Invalid CAPTCHA voice gender; use female, male, or auto.'),
+        };
+        $preferred = trim((string) config('custom-captcha.voice.preferred_voice', ''));
+        if ($preferred !== '') {
+            $variant = $preferred;
+        }
+        if ($variant === '') {
+            return $language;
+        }
+
+        $variants = new Process([$binary, '--voices=variant'], timeout: 10);
+        $variants->run();
+        if (! $variants->isSuccessful()) {
+            throw new RuntimeException('Unable to list eSpeak NG voice variants.');
+        }
+        $selectedVariant = null;
+        foreach (explode("\n", $variants->getOutput()) as $line) {
+            if (preg_match('/^\s*\d+\s+\S+\s+\S+\s+(\S+)\s+!v\/(.+?)(?:\s{2,}|\s*$)/', $line, $matches)
+                && (strcasecmp($variant, $matches[1]) === 0 || strcasecmp($variant, $matches[2]) === 0)) {
+                $selectedVariant = $matches[2];
+                break;
+            }
+        }
+        if ($selectedVariant === null) {
+            throw new RuntimeException("eSpeak NG voice variant '{$variant}' is not installed.");
+        }
+
+        $voices = new Process([$binary, '--voices='.$language], timeout: 10);
+        $voices->run();
+        if (! $voices->isSuccessful()) {
+            throw new RuntimeException('Unable to list eSpeak NG voices.');
+        }
+        foreach (explode("\n", $voices->getOutput()) as $line) {
+            if (preg_match('/^\s*\d+\s+\S+\s+\S+\s+\S+\s+(\S+)/', $line, $matches)
+                && ! str_starts_with($matches[1], 'mb/')
+                && ! str_starts_with($matches[1], '!v/')) {
+                return $matches[1].'+'.$selectedVariant;
+            }
+        }
+
+        throw new RuntimeException("No native eSpeak NG voice is available for '{$language}'.");
     }
 
     public function createChallenge(?int $length = null, ?int $ttlSeconds = null): array

@@ -90,6 +90,38 @@ If the executable is not on the PHP process's `PATH`, set
 `CUSTOM_CAPTCHA_ESPEAK_BINARY` to its absolute path. Republish the JavaScript
 asset after upgrading the package.
 
+### Selecting an audio voice
+
+Set the language and gender on the server:
+
+```dotenv
+CUSTOM_CAPTCHA_VOICE_LANG=en-GB
+CUSTOM_CAPTCHA_VOICE_GENDER=female
+CUSTOM_CAPTCHA_PREFERRED_VOICE=
+```
+
+Gender accepts `female`, `male`, or `auto`. The first two select eSpeak NG's
+`f3` and `m3` variants respectively; `auto` uses the language's default voice.
+When applying a variant, the first matching native eSpeak NG voice is used;
+eSpeak's language matching may fall back to a different regional accent.
+To choose a specific variant, list those installed in the PHP environment:
+
+```bash
+espeak-ng --voices=variant
+```
+
+Set `CUSTOM_CAPTCHA_PREFERRED_VOICE` to a listed voice name such as `female3`
+or its file ID such as `f3` (without `!v/`). A preferred variant overrides
+gender. Available voices depend on the eSpeak NG installation. Names from
+browser or operating-system voices, such as `Samantha`, are not eSpeak NG
+variants; replace any previously configured values with an installed variant.
+Invalid or unavailable voice settings cause the audio endpoint to return an
+error. After changing `.env`, refresh Laravel's configuration cache if used.
+
+```bash
+php artisan config:clear
+```
+
 ## Basic Usage
 
 Add the component and a hidden token field to a Blade form:
@@ -229,8 +261,6 @@ Spaces and hyphens are removed before the answer is compared, and comparison is 
 <x-custom-captcha
     theme="dark"
     lang="en-US"
-    voice-gender="female"
-    preferred-voice="Samantha"
     :rate="0.85"
     :pitch="1.15"
     :volume="1.0"
@@ -246,7 +276,7 @@ Spaces and hyphens are removed before the answer is compared, and comparison is 
 />
 ```
 
-Component values fall back to `config/custom-captcha.php`. Audio is enabled when both `show-audio` and `voice-enabled` are true. Speech is generated on the server using the configured voice language; the remaining browser voice options are retained for compatibility and do not affect eSpeak NG.
+Component values fall back to `config/custom-captcha.php`. Audio is enabled when both `show-audio` and `voice-enabled` are true. Speech uses the server-configured language, gender, and preferred variant. Per-widget voice attributes are retained for compatibility and do not override the server voice.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -256,8 +286,8 @@ Component values fall back to `config/custom-captcha.php`. Audio is enabled when
 | `show-audio` | boolean | `true` | Whether to show the audio button. |
 | `voice-enabled` | boolean | `true` | Whether to enable the audio button. |
 | `lang` | string | `en-GB` | Compatibility option; server speech uses the configured language. |
-| `voice-gender` | `female`, `male`, or `auto` | `female` | Preferred voice gender in the compatibility API. |
-| `preferred-voice` | string | empty | Preferred exact or partial voice name. |
+| `voice-gender` | `female`, `male`, or `auto` | `female` | Compatibility option; server configuration selects the voice. |
+| `preferred-voice` | string | empty | Compatibility option; server configuration selects the voice. |
 | `rate` | float | `0.85` | Compatibility voice rate. |
 | `pitch` | float | `1.15` | Compatibility voice pitch. |
 | `volume` | float | `1.0` | Compatibility voice volume. |
@@ -290,8 +320,8 @@ Publish `config/custom-captcha.php`, then configure values directly or with envi
 | `CUSTOM_CAPTCHA_NOISE_LINES` | `2` | Image noise line count and associated background dots. Bounds: 0-8; `0` disables both. |
 | `CUSTOM_CAPTCHA_VOICE_ENABLED` | `true` | Enable the audio button. |
 | `CUSTOM_CAPTCHA_ESPEAK_BINARY` | `espeak-ng` | eSpeak NG executable path or command. |
-| `CUSTOM_CAPTCHA_VOICE_GENDER` | `female` | Compatibility gender preference. |
-| `CUSTOM_CAPTCHA_PREFERRED_VOICE` | empty | Compatibility preferred voice name. |
+| `CUSTOM_CAPTCHA_VOICE_GENDER` | `female` | Server-side eSpeak NG gender variant: `female`, `male`, or `auto`. |
+| `CUSTOM_CAPTCHA_PREFERRED_VOICE` | empty | Installed eSpeak NG variant name or file ID; overrides gender. |
 | `CUSTOM_CAPTCHA_VOICE_LANG` | `en-GB` | Server-side eSpeak NG voice language. |
 | `CUSTOM_CAPTCHA_VOICE_RATE` | `0.85` | Compatibility voice rate. |
 | `CUSTOM_CAPTCHA_VOICE_PITCH` | `1.15` | Compatibility voice pitch. |
