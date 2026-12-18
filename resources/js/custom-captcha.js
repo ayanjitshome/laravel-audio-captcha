@@ -73,6 +73,11 @@ class CustomCaptchaElement extends HTMLElement {
           background: ${cardBg}; color: ${text}; border: 1px solid ${border};
           border-radius: 7px; padding: 7px 11px; font-size: 0.875rem; cursor: pointer;
         }
+        .icon-button {
+          display: inline-flex; align-items: center; justify-content: center;
+          min-width: 44px; min-height: 44px; padding: 8px;
+        }
+        .icon-button svg { width: 20px; height: 20px; }
         button:hover { opacity: 0.9; }
         label { display: block; font-size: 0.875rem; color: ${muted}; margin-bottom: 4px; }
         .input-group { display: flex; gap: 8px; }
@@ -87,8 +92,14 @@ class CustomCaptchaElement extends HTMLElement {
       <div class="box">
         <div class="row">
           <div class="svg-box" part="svg"><img alt="Verification code image" hidden></div>
-          ${showAudio ? '<button type="button" data-action="audio" aria-label="Listen to verification code">Listen</button>' : ''}
-          ${showRefresh ? '<button type="button" data-action="refresh" aria-label="Get a new verification code">Refresh</button>' : ''}
+          ${showAudio ? `<button type="button" class="icon-button" data-action="audio" aria-label="Listen to verification code" title="Listen to verification code">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"></path></svg>
+          </button>` : ''}
+          ${showRefresh ? `<button type="button" class="icon-button" data-action="refresh" aria-label="Get a new verification code" title="Get a new verification code">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-3l3 5M19 14a7 7 0 0 1-12 3l-3-5"></path>
+            </svg>
+          </button>` : ''}
         </div>
         <label for="captcha-answer">${labelText}</label>
         <div class="input-group">

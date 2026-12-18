@@ -18,13 +18,18 @@ return [
     |--------------------------------------------------------------------------
     | Audio & Voice Settings
     |--------------------------------------------------------------------------
+    | engine: 'espeak' | 'piper'
+    | piper_model: Path to an installed Piper .onnx voice model
     | voice_gender: 'female' | 'male' | 'auto'
     | preferred_voice: Optional eSpeak NG variant name or file ID (e.g., 'female3', 'f3')
     | lang: eSpeak NG language/locale tag (e.g., 'en-GB', 'en-US')
     | rate, pitch, volume, char_separator: Compatibility options, not used by eSpeak NG
     */
     'voice' => [
+        'engine' => env('CUSTOM_CAPTCHA_AUDIO_ENGINE', 'espeak'),
         'binary' => env('CUSTOM_CAPTCHA_ESPEAK_BINARY', 'espeak-ng'),
+        'piper_binary' => env('CUSTOM_CAPTCHA_PIPER_BINARY', 'piper'),
+        'piper_model' => env('CUSTOM_CAPTCHA_PIPER_MODEL', ''),
         'enabled' => filter_var(env('CUSTOM_CAPTCHA_VOICE_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'voice_gender' => env('CUSTOM_CAPTCHA_VOICE_GENDER', 'female'),
         'preferred_voice' => env('CUSTOM_CAPTCHA_PREFERRED_VOICE', ''),

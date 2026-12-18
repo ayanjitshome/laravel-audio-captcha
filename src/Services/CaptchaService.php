@@ -17,19 +17,42 @@ class CaptchaService
             return null;
         }
 
-        $binary = (string) config('custom-captcha.voice.binary', 'espeak-ng');
-        $process = new Process([
-            $binary,
-            '--stdout',
-            '-v',
-            $this->speechVoice($binary),
-            '--stdin',
-        ], timeout: 10);
+        $engine = (string) config('custom-captcha.voice.engine', 'espeak');
+        if ($engine === 'piper') {
+            $model = trim((string) config('custom-captcha.voice.piper_model', ''));
+            $binary = (string) config('custom-captcha.voice.piper_binary', 'piper');
+            if ($model === '') {
+                throw new RuntimeException('A Piper voice model is required.');
+            }
+            if (trim($binary) === '') {
+                throw new RuntimeException('A Piper executable is required.');
+            }
+
+            $process = new Process([
+                $binary,
+                '--model',
+                $model,
+                '--output-file',
+                '-',
+            ], timeout: 30);
+        } elseif ($engine === 'espeak') {
+            $binary = (string) config('custom-captcha.voice.binary', 'espeak-ng');
+            $process = new Process([
+                $binary,
+                '--stdout',
+                '-v',
+                $this->speechVoice($binary),
+                '--stdin',
+            ], timeout: 10);
+        } else {
+            throw new RuntimeException("Invalid CAPTCHA audio engine '{$engine}'.");
+        }
+
         $process->setInput(implode(', ', str_split($record['code'])));
         $process->run();
 
         if (! $process->isSuccessful() || ! str_starts_with($process->getOutput(), 'RIFF')) {
-            throw new RuntimeException('eSpeak NG could not generate CAPTCHA audio.');
+            throw new RuntimeException("CAPTCHA audio engine '{$engine}' could not generate audio.");
         }
 
         return $process->getOutput();

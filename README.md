@@ -7,14 +7,14 @@ The package provides:
 - A `<x-custom-captcha />` Blade component.
 - A `<custom-captcha>` Web Component with light and dark themes.
 - Server-generated PNG challenges returned as data URLs.
-- Server-generated audio challenges using eSpeak NG.
+- Server-generated audio challenges using eSpeak NG or Piper.
 - Cache-backed challenge attempts and expiry.
 - HMAC-signed, one-time verification tokens.
 - Configurable code length, character set, image size, attempt limit, and TTLs.
 - A Laravel validation rule for protecting form submissions.
 - Package routes protected by Laravel's `web` middleware and a 30-request-per-minute throttle.
 
-The Listen control plays server-generated speech without sending the answer as a separate text field. The image and audio can still be solved by automated recognition; do not rely on this CAPTCHA as a security boundary.
+The play and refresh icon buttons let users listen to the code or request a new one. The Listen control plays server-generated speech without sending the answer as a separate text field. The image and audio can still be solved by automated recognition; do not rely on this CAPTCHA as a security boundary.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ The Listen control plays server-generated speech without sending the answer as a
 - Laravel 11, 12, or 13.
 - A Laravel Cache store.
 - A configured `APP_KEY`.
-- eSpeak NG available to the PHP process.
+- eSpeak NG, or Piper and a voice model, available to the PHP process.
 
 The package uses Laravel Cache for challenge state and verification tokens. For distributed or multi-server deployments, use a shared cache store such as Redis or database cache rather than the `array` or local file cache.
 
@@ -63,7 +63,7 @@ php artisan vendor:publish --provider="ayanjitshome\AudioCaptcha\CustomCaptchaSe
 
 ### Installing eSpeak NG on Debian
 
-The PHP process must be able to execute eSpeak NG. If it is unavailable,
+By default, the PHP process must be able to execute eSpeak NG. If it is unavailable,
 the audio endpoint returns an error and the widget displays a message.
 
 On Debian or Ubuntu, install and verify it on the application server:
@@ -90,7 +90,50 @@ If the executable is not on the PHP process's `PATH`, set
 `CUSTOM_CAPTCHA_ESPEAK_BINARY` to its absolute path. Republish the JavaScript
 asset after upgrading the package.
 
-### Selecting an audio voice
+### Using Piper
+
+Piper is an optional neural speech engine. It generates synthetic speech, not
+recordings of a person. Install the maintained `piper-tts` 1.9.2 or newer
+(before 2.0) and a voice model in the same environment as PHP. For example:
+
+```bash
+python3 -m venv /path/to/piper-venv
+/path/to/piper-venv/bin/pip install 'piper-tts>=1.9.2,<2'
+mkdir -p /path/to/voices
+/path/to/piper-venv/bin/python -m piper_tts.download_voices \
+    --download-dir /path/to/voices en_GB-alba-medium
+```
+
+Replace the example paths with absolute paths accessible to the PHP process.
+The model's `.onnx` and `.onnx.json` files must remain together. Select Piper
+in `.env`:
+
+```dotenv
+CUSTOM_CAPTCHA_AUDIO_ENGINE=piper
+CUSTOM_CAPTCHA_PIPER_BINARY=/path/to/piper-venv/bin/piper
+CUSTOM_CAPTCHA_PIPER_MODEL=/path/to/voices/en_GB-alba-medium.onnx
+```
+
+Refresh Laravel's configuration cache after changing `.env`. If you previously
+published the package configuration, add the new `voice.engine`,
+`voice.piper_binary`, and `voice.piper_model` entries from the package config
+to your published config; Laravel does not merge missing nested settings.
+
+The model selects the language and voice; the eSpeak language, gender and
+preferred-voice settings do not select a Piper voice. Piper is installed
+separately under GPL-3.0-or-later. Voice model rights vary; check the model's
+`MODEL_CARD` and its training lineage before use or redistribution. The
+example Alba model has attribution requirements; see
+[Piper's licensing guidance](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md)
+and [commercial-use guidance](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
+Piper embeds eSpeak NG for phonemization.
+
+Missing executables or models and generation failures return the existing
+audio-unavailable error; the package does not fall back to another engine.
+Piper loads the model for each request, which may increase latency and resource
+use.
+
+### Selecting an eSpeak NG voice
 
 Set the language and gender on the server:
 
@@ -276,7 +319,7 @@ Spaces and hyphens are removed before the answer is compared, and comparison is 
 />
 ```
 
-Component values fall back to `config/custom-captcha.php`. Audio is enabled when both `show-audio` and `voice-enabled` are true. Speech uses the server-configured language, gender, and preferred variant. Per-widget voice attributes are retained for compatibility and do not override the server voice.
+Component values fall back to `config/custom-captcha.php`. Audio is enabled when both `show-audio` and `voice-enabled` are true. Speech uses the server-configured engine and voice. Per-widget voice attributes are retained for compatibility and do not override the server voice.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -319,7 +362,10 @@ Publish `config/custom-captcha.php`, then configure values directly or with envi
 | `CUSTOM_CAPTCHA_SVG_HEIGHT` | `64` | Image height. Bounds: 40-180. |
 | `CUSTOM_CAPTCHA_NOISE_LINES` | `2` | Image noise line count and associated background dots. Bounds: 0-8; `0` disables both. |
 | `CUSTOM_CAPTCHA_VOICE_ENABLED` | `true` | Enable the audio button. |
+| `CUSTOM_CAPTCHA_AUDIO_ENGINE` | `espeak` | Server-side audio engine: `espeak` or `piper`. |
 | `CUSTOM_CAPTCHA_ESPEAK_BINARY` | `espeak-ng` | eSpeak NG executable path or command. |
+| `CUSTOM_CAPTCHA_PIPER_BINARY` | `piper` | Piper executable path or command. |
+| `CUSTOM_CAPTCHA_PIPER_MODEL` | empty | Path to an installed Piper `.onnx` model. |
 | `CUSTOM_CAPTCHA_VOICE_GENDER` | `female` | Server-side eSpeak NG gender variant: `female`, `male`, or `auto`. |
 | `CUSTOM_CAPTCHA_PREFERRED_VOICE` | empty | Installed eSpeak NG variant name or file ID; overrides gender. |
 | `CUSTOM_CAPTCHA_VOICE_LANG` | `en-GB` | Server-side eSpeak NG voice language. |
@@ -374,7 +420,7 @@ Per-challenge and per-token Cache locks are used to serialize verification and c
 ## Security Notes
 
 - The challenge JSON does not include the answer as text; `image` is a PNG data URL.
-- The image varies bitmap fonts, dark high-contrast text colors, positioning, rotation, and light background noise. The audio uses clear, unmodified eSpeak NG speech. OCR and speech recognition may solve either channel; their resistance has not been measured.
+- The image varies bitmap fonts, dark high-contrast text colors, positioning, rotation, and light background noise. The audio uses clear, unmodified synthetic speech. OCR and speech recognition may solve either channel; their resistance has not been measured.
 - Challenge and token operations are serialized with Cache locks.
 - Verification tokens are HMAC-signed and consumed once.
 - Challenge attempts expire and are limited.
@@ -388,3 +434,7 @@ Run the package test suite:
 ```bash
 composer test
 ```
+
+To include the real Piper integration test, set
+`CUSTOM_CAPTCHA_TEST_PIPER_BINARY` and `CUSTOM_CAPTCHA_TEST_PIPER_MODEL` to
+the executable and model paths. Otherwise, that test is skipped.

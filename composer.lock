@@ -2089,16 +2089,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.15.2",
+            "version": "3.16.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
+                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
+                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
                 "shasum": ""
             },
             "require": {
@@ -2185,14 +2185,10 @@
                 {
                     "url": "https://opencollective.com/Carbon#sponsor",
                     "type": "opencollective"
-                },
-                {
-                    "url": "https://tidelift.com/subscription/pkg/packagist-nesbot-carbon?utm_source=packagist-nesbot-carbon&utm_medium=referral&utm_campaign=readme",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2026-12-02T10:25:43+00:00",
-            "published-time": "2026-12-02T10:36:48+00:00"
+            "time": "2026-12-17T21:43:21+00:00",
+            "published-time": "2026-12-17T21:57:37+00:00"
         },
         {
             "name": "nette/schema",
@@ -6900,16 +6896,16 @@
         },
         {
             "name": "orchestra/testbench",
-            "version": "v10.14.0",
+            "version": "v10.14.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/testbench.git",
-                "reference": "6e599be1809fb8373f55422d8269b9e824b7f274"
+                "reference": "3b496f27dc296508c1d0f5fde8e0accfe583e098"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/testbench/zipball/6e599be1809fb8373f55422d8269b9e824b7f274",
-                "reference": "6e599be1809fb8373f55422d8269b9e824b7f274",
+                "url": "https://api.github.com/repos/orchestral/testbench/zipball/3b496f27dc296508c1d0f5fde8e0accfe583e098",
+                "reference": "3b496f27dc296508c1d0f5fde8e0accfe583e098",
                 "shasum": ""
             },
             "require": {
@@ -6917,7 +6913,7 @@
                 "fakerphp/faker": "^1.23",
                 "laravel/framework": "^12.74.0",
                 "mockery/mockery": "^1.6.10",
-                "orchestra/testbench-core": "^10.17.1",
+                "orchestra/testbench-core": "^10.17.2",
                 "orchestra/workbench": "^10.3.0",
                 "php": "^8.2",
                 "phpunit/phpunit": "^11.5.3|^12.0.1|^13.0.0",
@@ -6949,23 +6945,23 @@
             ],
             "support": {
                 "issues": "https://github.com/orchestral/testbench/issues",
-                "source": "https://github.com/orchestral/testbench/tree/v10.14.0"
+                "source": "https://github.com/orchestral/testbench/tree/v10.14.1"
             },
-            "time": "2026-12-11T09:32:21+00:00",
-            "published-time": "2026-12-11T09:32:37+00:00"
+            "time": "2026-12-17T18:03:52+00:00",
+            "published-time": "2026-12-17T18:04:18+00:00"
         },
         {
             "name": "orchestra/testbench-core",
-            "version": "v10.17.1",
+            "version": "v10.17.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/testbench-core.git",
-                "reference": "57b2fe7bc6f9a8449546be95db3ed3f96c1be972"
+                "reference": "abb65a4d3490a09270e3cc8ade5f682ee748b30f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/testbench-core/zipball/57b2fe7bc6f9a8449546be95db3ed3f96c1be972",
-                "reference": "57b2fe7bc6f9a8449546be95db3ed3f96c1be972",
+                "url": "https://api.github.com/repos/orchestral/testbench-core/zipball/abb65a4d3490a09270e3cc8ade5f682ee748b30f",
+                "reference": "abb65a4d3490a09270e3cc8ade5f682ee748b30f",
                 "shasum": ""
             },
             "require": {
@@ -7045,8 +7041,8 @@
                 "issues": "https://github.com/orchestral/testbench/issues",
                 "source": "https://github.com/orchestral/testbench-core"
             },
-            "time": "2026-12-11T08:50:18+00:00",
-            "published-time": "2026-12-11T08:50:28+00:00"
+            "time": "2026-12-17T16:55:42+00:00",
+            "published-time": "2026-12-17T16:57:22+00:00"
         },
         {
             "name": "orchestra/workbench",

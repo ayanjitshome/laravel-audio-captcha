@@ -164,6 +164,93 @@ class CaptchaControllerTest extends TestCase
         $response->assertJsonPath('error', 'Audio verification is unavailable. Please contact the site administrator.');
     }
 
+    public function testPiperAudioUsesConfiguredModelAndChallenge()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $record = \Illuminate\Support\Facades\Cache::get('custom_captcha:challenge:'.$challenge['challengeId']);
+        $binary = tempnam(sys_get_temp_dir(), 'piper-test-');
+        $model = tempnam(sys_get_temp_dir(), 'piper-model-');
+
+        try {
+            file_put_contents($model, implode(', ', str_split($record['code'])));
+            file_put_contents($binary, '#!'.PHP_BINARY."\n". <<<'PHP'
+<?php
+if (($argv[1] ?? '') !== '--model' || ($argv[3] ?? '') !== '--output-file' || ($argv[4] ?? '') !== '-'
+    || ! is_file($argv[2]) || trim(stream_get_contents(STDIN)) !== file_get_contents($argv[2])) {
+    exit(1);
+}
+echo "RIFF\0\0\0\0WAVE";
+PHP);
+            chmod($binary, 0700);
+            $this->app['config']->set('custom-captcha.voice.engine', 'piper');
+            $this->app['config']->set('custom-captcha.voice.piper_binary', $binary);
+            $this->app['config']->set('custom-captcha.voice.piper_model', $model);
+
+            $response = $this->get('/custom-captcha/audio?challengeId='.$challenge['challengeId']);
+
+            $response->assertOk();
+            $response->assertHeader('Content-Type', 'audio/wav');
+            $this->assertSame("RIFF\0\0\0\0WAVE", $response->getContent());
+
+            $this->app['config']->set('custom-captcha.voice.piper_model', '/nonexistent/model.onnx');
+            $this->getJson('/custom-captcha/audio?challengeId='.$challenge['challengeId'])->assertStatus(503);
+        } finally {
+            unlink($binary);
+            unlink($model);
+        }
+    }
+
+    public function testRealPiperAudioProducesWav()
+    {
+        $binary = getenv('CUSTOM_CAPTCHA_TEST_PIPER_BINARY');
+        $model = getenv('CUSTOM_CAPTCHA_TEST_PIPER_MODEL');
+        if (! $binary || ! $model) {
+            $this->markTestSkipped('Set CUSTOM_CAPTCHA_TEST_PIPER_BINARY and CUSTOM_CAPTCHA_TEST_PIPER_MODEL to test Piper.');
+        }
+
+        $this->app['config']->set('custom-captcha.voice.engine', 'piper');
+        $this->app['config']->set('custom-captcha.voice.piper_binary', $binary);
+        $this->app['config']->set('custom-captcha.voice.piper_model', $model);
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+
+        $response = $this->get('/custom-captcha/audio?challengeId='.$challenge['challengeId']);
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'audio/wav');
+        $this->assertStringStartsWith('RIFF', $response->getContent());
+        $this->assertSame('WAVE', substr($response->getContent(), 8, 4));
+        $this->assertGreaterThan(44, strlen($response->getContent()));
+    }
+
+    public function testPiperAudioReportsMissingBinaryOrModel()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $url = '/custom-captcha/audio?challengeId='.$challenge['challengeId'];
+        $this->app['config']->set('custom-captcha.voice.engine', 'piper');
+        $this->app['config']->set('custom-captcha.voice.piper_binary', '/nonexistent/piper');
+        $this->app['config']->set('custom-captcha.voice.piper_model', '/nonexistent/model.onnx');
+        $this->getJson($url)->assertStatus(503);
+
+        $this->app['config']->set('custom-captcha.voice.piper_model', '');
+        $this->getJson($url)->assertStatus(503);
+
+        $this->app['config']->set('custom-captcha.voice.piper_binary', '');
+        $this->app['config']->set('custom-captcha.voice.piper_model', '/nonexistent/model.onnx');
+        $this->getJson($url)->assertStatus(503);
+    }
+
+    public function testInvalidAudioEngineReturnsError()
+    {
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $challenge = $service->createChallenge();
+        $this->app['config']->set('custom-captcha.voice.engine', 'invalid');
+
+        $this->getJson('/custom-captcha/audio?challengeId='.$challenge['challengeId'])->assertStatus(503);
+    }
+
     public function testAudioUsesConfiguredGenderForRegionalLanguages()
     {
         $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
