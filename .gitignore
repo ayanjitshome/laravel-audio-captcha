@@ -2,3 +2,9 @@
 .DS_Store
 .phpunit.cache/
 .phpunit.result.cache
+.claude/
+.gemini/
+.copilot/
+.superpowers/
+.trail/
+.github/

@@ -6,11 +6,11 @@ The package provides:
 
 - A `<x-custom-captcha />` Blade component.
 - A `<custom-captcha>` Web Component with light and dark themes.
-- Server-generated PNG challenges embedded in SVG.
+- Server-generated PNG challenges returned as data URLs.
 - Server-generated audio challenges using eSpeak NG.
 - Cache-backed challenge attempts and expiry.
 - HMAC-signed, one-time verification tokens.
-- Configurable code length, character set, SVG size, attempt limit, and TTLs.
+- Configurable code length, character set, image size, attempt limit, and TTLs.
 - A Laravel validation rule for protecting form submissions.
 - Package routes protected by Laravel's `web` middleware and a 30-request-per-minute throttle.
 
@@ -184,12 +184,33 @@ All routes use Laravel's `web` middleware and a `30 requests per minute` throttl
 The challenge response contains:
 
 - `challengeId`
-- `svg`
+- `image` — a `data:image/png;base64,...` URL
 - `expiresInSeconds`
 
-The generated code is stored in Laravel Cache. The SVG contains a raster image,
-not the answer as text. If your Content Security Policy restricts images, allow
-`data:` in `img-src` for the embedded PNG.
+For a custom client, assign `image` to an image element's `src`:
+
+```html
+<img id="captcha-image" alt="Verification code image">
+```
+
+```js
+const response = await fetch('/custom-captcha/challenge');
+if (!response.ok) throw new Error('Could not load CAPTCHA challenge.');
+const { challengeId, image, expiresInSeconds } = await response.json();
+document.querySelector('#captcha-image').src = image;
+```
+
+The generated code is stored in Laravel Cache, not returned as text. If your
+Content Security Policy restricts images, allow `data:` in `img-src`.
+
+**Upgrading:** The `image` field replaces `svg`; custom clients must use the data
+URL as shown above. Republish the package JavaScript so the widget uses the new
+contract. The `--force` option overwrites the previously published asset,
+including any local customizations:
+
+```bash
+php artisan vendor:publish --tag=custom-captcha-assets --force
+```
 
 Verification accepts:
 
@@ -264,9 +285,9 @@ Publish `config/custom-captcha.php`, then configure values directly or with envi
 | `CUSTOM_CAPTCHA_SHOW_AUDIO` | `true` | Show the audio button. |
 | `CUSTOM_CAPTCHA_PLACEHOLDER` | `Enter code` | Input placeholder. |
 | `CUSTOM_CAPTCHA_LABEL` | `Type the code shown or spoken` | Input label. |
-| `CUSTOM_CAPTCHA_SVG_WIDTH` | `220` | SVG width. Bounds: 120-600. |
-| `CUSTOM_CAPTCHA_SVG_HEIGHT` | `64` | SVG height. Bounds: 40-180. |
-| `CUSTOM_CAPTCHA_NOISE_LINES` | `2` | SVG noise line count. Bounds: 0-8. |
+| `CUSTOM_CAPTCHA_SVG_WIDTH` | `220` | Image width. Bounds: 120-600. |
+| `CUSTOM_CAPTCHA_SVG_HEIGHT` | `64` | Image height. Bounds: 40-180. |
+| `CUSTOM_CAPTCHA_NOISE_LINES` | `2` | Image noise line count and associated background dots. Bounds: 0-8; `0` disables both. |
 | `CUSTOM_CAPTCHA_VOICE_ENABLED` | `true` | Enable the audio button. |
 | `CUSTOM_CAPTCHA_ESPEAK_BINARY` | `espeak-ng` | eSpeak NG executable path or command. |
 | `CUSTOM_CAPTCHA_VOICE_GENDER` | `female` | Compatibility gender preference. |
@@ -322,8 +343,8 @@ Per-challenge and per-token Cache locks are used to serialize verification and c
 
 ## Security Notes
 
-- The challenge JSON does not include the answer as text; its SVG embeds a PNG.
-- The image uses simple bitmap characters, and the audio uses clear, unmodified eSpeak NG speech. OCR and speech recognition may solve either channel; their resistance has not been measured.
+- The challenge JSON does not include the answer as text; `image` is a PNG data URL.
+- The image varies bitmap fonts, dark high-contrast text colors, positioning, rotation, and light background noise. The audio uses clear, unmodified eSpeak NG speech. OCR and speech recognition may solve either channel; their resistance has not been measured.
 - Challenge and token operations are serialized with Cache locks.
 - Verification tokens are HMAC-signed and consumed once.
 - Challenge attempts expire and are limited.

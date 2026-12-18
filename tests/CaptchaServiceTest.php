@@ -37,7 +37,7 @@ class CaptchaServiceTest extends TestCase
 
         // Assert only allowed keys are present
         $this->assertArrayHasKey('challengeId', $challenge);
-        $this->assertArrayHasKey('svg', $challenge);
+        $this->assertArrayHasKey('image', $challenge);
         $this->assertArrayHasKey('expiresInSeconds', $challenge);
 
         // Assert code is NOT exposed
@@ -45,22 +45,16 @@ class CaptchaServiceTest extends TestCase
 
         // Assert exactly these 3 keys and no others
         $this->assertCount(3, $challenge);
-        $this->assertEquals(['challengeId', 'svg', 'expiresInSeconds'], array_keys($challenge));
+        $this->assertEquals(['challengeId', 'image', 'expiresInSeconds'], array_keys($challenge));
     }
 
-    public function testChallengeRendersAnswerAsImageInsteadOfReadableSvgText()
+    public function testChallengeReturnsPngDataUrlWithoutReadableAnswer()
     {
         $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
         $challenge = $service->createChallenge();
         $record = Cache::get('custom_captcha:challenge:'.$challenge['challengeId']);
 
-        $dom = new \DOMDocument();
-        $this->assertTrue($dom->loadXML($challenge['svg']));
-        $this->assertSame(0, $dom->getElementsByTagName('text')->length);
-        $this->assertStringNotContainsString($record['code'], $challenge['svg']);
-        $images = $dom->getElementsByTagName('image');
-        $this->assertSame(1, $images->length);
-        $uri = $images->item(0)->getAttribute('href');
+        $uri = $challenge['image'];
         $this->assertStringStartsWith('data:image/png;base64,', $uri);
         $png = base64_decode(substr($uri, strlen('data:image/png;base64,')), true);
         $this->assertNotFalse($png);
@@ -78,26 +72,124 @@ class CaptchaServiceTest extends TestCase
         $this->app['config']->set('custom-captcha.widget.noise_lines', 0);
 
         $challenge = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class)->createChallenge();
-        $dom = new \DOMDocument();
-        $this->assertTrue($dom->loadXML($challenge['svg']));
-        $image = $dom->getElementsByTagName('image')->item(0);
-        $this->assertNotNull($image);
-        $png = base64_decode(substr($image->getAttribute('href'), strlen('data:image/png;base64,')), true);
+        $png = base64_decode(substr($challenge['image'], strlen('data:image/png;base64,')), true);
         $bitmap = imagecreatefromstring($png);
         $this->assertNotFalse($bitmap);
 
+        $verticalCenters = [];
         for ($cell = 0; $cell < 12; $cell++) {
-            $hasInk = false;
+            $minX = 120;
+            $maxX = -1;
+            $minY = 40;
+            $maxY = -1;
             for ($x = $cell * 10; $x < ($cell + 1) * 10; $x++) {
                 for ($y = 0; $y < 40; $y++) {
-                    if ((imagecolorat($bitmap, $x, $y) & 0xffffff) !== 0xffffff) {
-                        $hasInk = true;
-                        break 2;
+                    $pixel = imagecolorat($bitmap, $x, $y);
+                    if (min(($pixel >> 16) & 255, ($pixel >> 8) & 255, $pixel & 255) < 128) {
+                        $minX = min($minX, $x);
+                        $maxX = max($maxX, $x);
+                        $minY = min($minY, $y);
+                        $maxY = max($maxY, $y);
                     }
                 }
             }
-            $this->assertTrue($hasInk, "Character $cell is missing.");
+            $width = $maxX - $minX + 1;
+            $height = $maxY - $minY + 1;
+            $this->assertGreaterThanOrEqual(3, $width, "Character $cell is too narrow.");
+            $this->assertGreaterThanOrEqual(8, $height, "Character $cell is too short.");
+            $this->assertLessThanOrEqual($width * 3, $height, "Character $cell is too stretched.");
+            $verticalCenters[] = intdiv($minY + $maxY, 2);
         }
+        $this->assertLessThanOrEqual(10, max($verticalCenters) - min($verticalCenters));
+    }
+
+    public function testRepeatedCharactersHaveVariedGlyphShapes()
+    {
+        $this->app['config']->set('custom-captcha.charset', 'A');
+        $this->app['config']->set('custom-captcha.code_length', 4);
+        $this->app['config']->set('custom-captcha.widget.svg_width', 220);
+        $this->app['config']->set('custom-captcha.widget.svg_height', 64);
+        $this->app['config']->set('custom-captcha.widget.noise_lines', 0);
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $shapes = [];
+
+        for ($sample = 0; $sample < 8; $sample++) {
+            $challenge = $service->createChallenge();
+            $png = base64_decode(substr($challenge['image'], strlen('data:image/png;base64,')), true);
+            $bitmap = imagecreatefromstring($png);
+            for ($cell = 0; $cell < 4; $cell++) {
+                $rows = [];
+                $left = 55;
+                $right = 0;
+                for ($y = 0; $y < imagesy($bitmap); $y++) {
+                    $row = '';
+                    for ($x = $cell * 55; $x < ($cell + 1) * 55; $x++) {
+                        $pixel = imagecolorat($bitmap, $x, $y);
+                        $row .= min(($pixel >> 16) & 255, ($pixel >> 8) & 255, $pixel & 255) < 128 ? '1' : '0';
+                    }
+                    if (str_contains($row, '1')) {
+                        $rows[] = $row;
+                        $left = min($left, strpos($row, '1'));
+                        $right = max($right, strrpos($row, '1'));
+                    }
+                }
+                $shapes[implode('', array_map(
+                    fn ($row) => substr($row, $left, $right - $left + 1),
+                    $rows
+                ))] = true;
+            }
+        }
+
+        $this->assertGreaterThan(1, count($shapes), 'Repeated glyphs should not all have the same shape.');
+    }
+
+    public function testChallengeTextUsesVariedHighContrastColors()
+    {
+        $this->app['config']->set('custom-captcha.charset', 'A');
+        $this->app['config']->set('custom-captcha.code_length', 4);
+        $this->app['config']->set('custom-captcha.widget.svg_width', 220);
+        $this->app['config']->set('custom-captcha.widget.svg_height', 64);
+        $this->app['config']->set('custom-captcha.widget.noise_lines', 0);
+        $service = $this->app->make(\ayanjitshome\AudioCaptcha\Services\CaptchaService::class);
+        $luminance = static function (array $rgb): float {
+            $linear = array_map(static function (int $value): float {
+                $channel = $value / 255;
+
+                return $channel <= 0.04045 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4;
+            }, $rgb);
+
+            return 0.2126 * $linear[0] + 0.7152 * $linear[1] + 0.0722 * $linear[2];
+        };
+        $background = $luminance([180, 185, 195]);
+        $colors = [];
+        $hasSaturatedColor = false;
+
+        for ($sample = 0; $sample < 8; $sample++) {
+            $challenge = $service->createChallenge();
+            $png = base64_decode(substr($challenge['image'], strlen('data:image/png;base64,')), true);
+            $bitmap = imagecreatefromstring($png);
+            for ($cell = 0; $cell < 4; $cell++) {
+                $darkest = 1.0;
+                $ink = [255, 255, 255];
+                for ($x = $cell * 55; $x < ($cell + 1) * 55; $x++) {
+                    for ($y = 0; $y < 64; $y++) {
+                        $pixel = imagecolorat($bitmap, $x, $y);
+                        $rgb = [($pixel >> 16) & 255, ($pixel >> 8) & 255, $pixel & 255];
+                        $brightness = $luminance($rgb);
+                        if ($brightness < $darkest) {
+                            $darkest = $brightness;
+                            $ink = $rgb;
+                        }
+                    }
+                }
+                $this->assertGreaterThanOrEqual(4.5, ($background + 0.05) / ($darkest + 0.05));
+                $colors[implode(',', $ink)] = true;
+                $hasSaturatedColor = $hasSaturatedColor || max($ink) - min($ink) >= 70;
+            }
+        }
+
+        $this->assertGreaterThan(1, count($colors));
+        $this->assertTrue($hasSaturatedColor, 'Text should include visibly colored ink.');
     }
 
     public function testDoubleConsumptionIsRejected()
@@ -287,20 +379,20 @@ class CaptchaServiceTest extends TestCase
         $this->assertEqualsWithDelta(now()->addSeconds(3600)->timestamp, $exp, 2);
     }
 
-    public function testSvgDimensionsAreClampedToConfiguredBounds()
+    public function testImageDimensionsAreClampedToConfiguredBounds()
     {
         $this->app['config']->set('custom-captcha.widget.svg_width', 9999);
         $this->app['config']->set('custom-captcha.widget.svg_height', 9999);
         $captchaService = $this->app->make('ayanjitshome\\AudioCaptcha\\Services\\CaptchaService');
         $challenge = $captchaService->createChallenge();
-        $this->assertStringContainsString('width="600"', $challenge['svg']);
-        $this->assertStringContainsString('height="180"', $challenge['svg']);
+        $png = base64_decode(substr($challenge['image'], strlen('data:image/png;base64,')), true);
+        $this->assertSame([600, 180], array_slice(getimagesizefromstring($png), 0, 2));
 
         $this->app['config']->set('custom-captcha.widget.svg_width', 1);
         $this->app['config']->set('custom-captcha.widget.svg_height', 1);
         $challenge = $captchaService->createChallenge();
-        $this->assertStringContainsString('width="120"', $challenge['svg']);
-        $this->assertStringContainsString('height="40"', $challenge['svg']);
+        $png = base64_decode(substr($challenge['image'], strlen('data:image/png;base64,')), true);
+        $this->assertSame([120, 40], array_slice(getimagesizefromstring($png), 0, 2));
     }
 
     public function testRoutesUseWebAndThrottleMiddleware()

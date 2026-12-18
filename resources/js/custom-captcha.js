@@ -23,7 +23,7 @@ class CustomCaptchaElement extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this.challengeId = null;
-    this.currentSvg = '';
+    this.currentImage = '';
     this.verificationToken = '';
   }
 
@@ -35,9 +35,6 @@ class CustomCaptchaElement extends HTMLElement {
   attributeChangedCallback(name, oldValue, newValue) {
     if (this.isConnected && oldValue !== newValue) {
       this.render();
-      if (this.svgBox && this.currentSvg) {
-        this.svgBox.innerHTML = this.currentSvg;
-      }
     }
   }
 
@@ -89,7 +86,7 @@ class CustomCaptchaElement extends HTMLElement {
       </style>
       <div class="box">
         <div class="row">
-          <div class="svg-box" part="svg"></div>
+          <div class="svg-box" part="svg"><img alt="Verification code image" hidden></div>
           ${showAudio ? '<button type="button" data-action="audio" aria-label="Listen to verification code">Listen</button>' : ''}
           ${showRefresh ? '<button type="button" data-action="refresh" aria-label="Get a new verification code">Refresh</button>' : ''}
         </div>
@@ -102,7 +99,11 @@ class CustomCaptchaElement extends HTMLElement {
       </div>
     `;
 
-    this.svgBox = this.shadowRoot.querySelector('.svg-box');
+    this.imageEl = this.shadowRoot.querySelector('.svg-box img');
+    if (this.currentImage) {
+      this.imageEl.src = this.currentImage;
+      this.imageEl.hidden = false;
+    }
     this.inputEl = this.shadowRoot.querySelector('#captcha-answer');
     this.statusEl = this.shadowRoot.querySelector('.status');
     this.inputEl.value = prevValue;
@@ -161,9 +162,13 @@ class CustomCaptchaElement extends HTMLElement {
     try {
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       const data = await res.json();
+      if (!res.ok || typeof data.image !== 'string' || !data.image.startsWith('data:image/png;base64,')) {
+        throw new Error('Invalid challenge response.');
+      }
       this.challengeId = data.challengeId;
-      this.currentSvg = data.svg;
-      this.svgBox.innerHTML = data.svg;
+      this.currentImage = data.image;
+      this.imageEl.src = data.image;
+      this.imageEl.hidden = false;
       this.inputEl.value = '';
       this.setStatus('');
     } catch {

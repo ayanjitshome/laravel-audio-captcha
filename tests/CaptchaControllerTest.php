@@ -128,11 +128,13 @@ class CaptchaControllerTest extends TestCase
         $response = $this->getJson(route('custom-captcha.challenge'));
 
         $response->assertStatus(200);
-        $response->assertJsonStructure(['challengeId', 'svg', 'expiresInSeconds']);
+        $response->assertJsonStructure(['challengeId', 'image', 'expiresInSeconds']);
         $response->assertJsonMissing(['code' => true]);
 
         $json = $response->json();
         $this->assertArrayNotHasKey('code', $json);
+        $this->assertArrayNotHasKey('svg', $json);
+        $this->assertStringStartsWith('data:image/png;base64,', $json['image']);
     }
 
     public function testAudioChallengeIsWavAndExpiresAfterVerification()
@@ -160,19 +162,5 @@ class CaptchaControllerTest extends TestCase
         $response = $this->getJson('/custom-captcha/audio?challengeId='.$challenge['challengeId']);
         $response->assertStatus(503);
         $response->assertJsonPath('error', 'Audio verification is unavailable. Please contact the site administrator.');
-    }
-
-    public function testRenderSvgKeepsHtmlSensitiveCharactersOutOfMarkup()
-    {
-        $service = new \ayanjitshome\AudioCaptcha\Services\CaptchaService();
-        $method = new \ReflectionMethod($service, 'renderSvg');
-        $method->setAccessible(true);
-
-        $svg = $method->invoke($service, '<>&"');
-        $dom = new \DOMDocument();
-        $this->assertTrue($dom->loadXML($svg));
-        $this->assertSame(0, $dom->getElementsByTagName('text')->length);
-        $this->assertStringNotContainsString('&lt;', $svg);
-        $this->assertStringNotContainsString('&amp;', $svg);
     }
 }

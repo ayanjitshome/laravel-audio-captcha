@@ -55,7 +55,7 @@ class CaptchaService
 
         return [
             'challengeId' => $challengeId,
-            'svg' => $this->renderSvg($code),
+            'image' => $this->renderImage($code),
             'expiresInSeconds' => $ttlSeconds,
         ];
     }
@@ -206,7 +206,7 @@ class CaptchaService
         return hash_hmac('sha256', "{$challengeId}:{$normalizedAnswer}", $this->signingKey());
     }
 
-    private function renderSvg(string $code): string
+    private function renderImage(string $code): string
     {
         $width = $this->boundedSvgWidth((int) config('custom-captcha.widget.svg_width', 220));
         $height = $this->boundedSvgHeight((int) config('custom-captcha.widget.svg_height', 64));
@@ -218,25 +218,50 @@ class CaptchaService
         for ($i = 0; $i < $noiseLines; $i++) {
             imageline($image, 0, random_int(0, $height - 1), $width - 1, random_int(0, $height - 1), $lineColor);
         }
+        $dotColor = imagecolorallocate($image, 215, 220, 225);
+        for ($i = 0; $i < $noiseLines * 20; $i++) {
+            imagesetpixel($image, random_int(0, $width - 1), random_int(0, $height - 1), $dotColor);
+        }
 
         $chars = str_split($code);
         $count = count($chars);
-        $fontWidth = imagefontwidth(5);
-        $fontHeight = imagefontheight(5);
+        $colors = [
+            [15, 35, 110],
+            [75, 15, 90],
+            [0, 65, 35],
+            [110, 20, 20],
+            [90, 45, 0],
+            [0, 55, 80],
+            [90, 15, 60],
+            [50, 40, 105],
+        ];
         foreach ($chars as $index => $char) {
+            $font = random_int(4, 5);
+            $fontWidth = imagefontwidth($font);
+            $fontHeight = imagefontheight($font);
             $cellStart = intdiv($index * $width, $count);
             $cellEnd = intdiv(($index + 1) * $width, $count);
             $charWidth = max(1, min($fontWidth * 2, $cellEnd - $cellStart - 2));
-            $charHeight = min($fontHeight * 2, $height - 8);
-            $glyph = imagecreatetruecolor($fontWidth, $fontHeight);
+            $charHeight = min($fontHeight * 2, $height - 8, (int) round($charWidth * $fontHeight * 1.25 / $fontWidth));
+            $glyph = imagecreatetruecolor($fontWidth + ($font === 4 ? 1 : 0), $fontHeight);
             $background = imagecolorallocate($glyph, 255, 255, 255);
             imagefill($glyph, 0, 0, $background);
             imagecolortransparent($glyph, $background);
-            $ink = imagecolorallocate($glyph, random_int(10, 55), random_int(10, 55), random_int(10, 55));
-            imagechar($glyph, 5, 0, 0, $char, $ink);
-            $x = $cellStart + intdiv($cellEnd - $cellStart - $charWidth, 2);
-            $y = random_int(3, $height - $charHeight - 3);
-            imagecopyresampled($image, $glyph, $x, $y, 0, 0, $charWidth, $charHeight, $fontWidth, $fontHeight);
+            $ink = imagecolorallocate($glyph, ...$colors[random_int(0, count($colors) - 1)]);
+            imagechar($glyph, $font, 0, 0, $char, $ink);
+            if ($font === 4) {
+                imagechar($glyph, $font, 1, 0, $char, $ink);
+            }
+            $rotated = imagerotate($glyph, random_int(-10, 10), $background);
+            if ($rotated === false) {
+                throw new RuntimeException('Unable to rotate CAPTCHA character.');
+            }
+            imagecolortransparent($rotated, $background);
+            $x = $cellStart + random_int(1, $cellEnd - $cellStart - $charWidth - 1);
+            $centerY = intdiv($height - $charHeight, 2);
+            $jitterY = min(5, intdiv($height - $charHeight - 6, 4));
+            $y = $centerY + random_int(-$jitterY, $jitterY);
+            imagecopyresampled($image, $rotated, $x, $y, 0, 0, $charWidth, $charHeight, imagesx($rotated), imagesy($rotated));
         }
 
         ob_start();
@@ -253,16 +278,7 @@ class CaptchaService
             throw new RuntimeException('Unable to read CAPTCHA image.');
         }
 
-        return sprintf(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="Verification code image"><image width="%d" height="%d" href="data:image/png;base64,%s"/></svg>',
-            $width,
-            $height,
-            $width,
-            $height,
-            $width,
-            $height,
-            base64_encode($png)
-        );
+        return 'data:image/png;base64,'.base64_encode($png);
     }
 
     private function signingKey(): string
